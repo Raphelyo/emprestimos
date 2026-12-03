@@ -1,10 +1,16 @@
-// Edge Function: send-due-reminders  (WhatsApp fase 2 — desligada até ser configurada)
+// Edge Function: send-due-reminders  (WhatsApp fase 2 — DESLIGADA: opção PAGA para o futuro)
+//
+// A API oficial do WhatsApp (Meta) cobra por mensagem. Por isso esta função:
+//   - NÃO precisa ser publicada agora;
+//   - NÃO é agendada (o pg_cron não chama esta função — veja a migration *_free_plan.sql);
+//   - só envia se o segredo WHATSAPP_AUTO_ENABLED = "true" existir (chave de liga/desliga).
 //
 // Chamada uma vez por dia pelo pg_cron (veja a migration *_reminders_cron.sql).
 // Envia lembretes de parcelas a vencer pela API oficial do WhatsApp Business
 // (Cloud API da Meta), usando um MODELO DE MENSAGEM APROVADO pela Meta.
 //
 // Segredos necessários (Supabase > Edge Functions > Secrets):
+//   WHATSAPP_AUTO_ENABLED     "true" para ligar (qualquer outro valor = desligado)
 //   CRON_SECRET               senha igual à gravada no Vault (cron_secret)
 //   WHATSAPP_TOKEN            token de acesso permanente da Meta
 //   WHATSAPP_PHONE_NUMBER_ID  ID do número de telefone na Meta
@@ -47,6 +53,10 @@ Deno.serve(async (req) => {
   const cronSecret = Deno.env.get('CRON_SECRET');
   if (!cronSecret || req.headers.get('x-cron-secret') !== cronSecret) {
     return json({ error: 'Não autorizado' }, 401);
+  }
+
+  if (Deno.env.get('WHATSAPP_AUTO_ENABLED') !== 'true') {
+    return json({ skipped: true, reason: 'Envio automático desligado (WHATSAPP_AUTO_ENABLED)' });
   }
 
   const token = Deno.env.get('WHATSAPP_TOKEN');

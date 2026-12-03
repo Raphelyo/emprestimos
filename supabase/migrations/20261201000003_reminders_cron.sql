@@ -1,5 +1,5 @@
 -- =====================================================================
--- WhatsApp fase 2 — lembretes automáticos diários (DESLIGADO por padrão)
+-- WhatsApp fase 2 — lembretes automáticos diários (DESLIGADO — opção paga)
 -- =====================================================================
 -- Agenda (pg_cron) uma chamada diária à Edge Function send-due-reminders.
 -- A chamada só acontece se os segredos abaixo existirem no Vault:
@@ -35,5 +35,6 @@ end $$;
 
 revoke execute on function public.invoke_due_reminders() from public, anon, authenticated;
 
--- Todos os dias às 12:00 UTC (09:00 em Brasília).
-select cron.schedule('send-due-reminders', '0 12 * * *', $$select public.invoke_due_reminders();$$);
+-- NÃO agendado de propósito: a API oficial do WhatsApp (Meta) é paga.
+-- Para ligar no futuro (veja o README, "WhatsApp automático"), rode no SQL Editor:
+--   select cron.schedule('send-due-reminders', '0 12 * * *', $$select public.invoke_due_reminders();$$);

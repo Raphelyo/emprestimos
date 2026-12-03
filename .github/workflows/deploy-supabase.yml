@@ -29,4 +29,5 @@ jobs:
         run: |
           supabase functions deploy admin-create-client --project-ref "$PROJECT_REF"
           supabase functions deploy invite-member --project-ref "$PROJECT_REF"
-          supabase functions deploy send-due-reminders --no-verify-jwt --project-ref "$PROJECT_REF"
+          supabase functions deploy reset-user-password --project-ref "$PROJECT_REF"
+          # send-due-reminders (WhatsApp automático, pago) fica de fora de propósito.

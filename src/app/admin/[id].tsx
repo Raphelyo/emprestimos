@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { DateField } from '@/components/fields';
+import { TempPasswordCard, type TempPasswordInfo } from '@/components/TempPasswordCard';
 import {
   Badge,
   Button,
@@ -23,7 +24,7 @@ import { clientState, fetchAdminClients, PLAN_OPTIONS, type AdminClient } from '
 import { useLoad } from '@/lib/data';
 import { addDaysISO, formatDate, formatDateTime, parseDateBR, todayISO } from '@/lib/format';
 import { addMonthsISO } from '@/lib/interest';
-import { supabase, translateError } from '@/lib/supabase';
+import { callFunction, supabase, translateError } from '@/lib/supabase';
 
 interface AuditRow {
   id: number;
@@ -37,6 +38,7 @@ const ACTION_LABEL: Record<string, string> = {
   block: 'Bloqueado',
   unblock: 'Desbloqueado',
   update: 'Dados alterados',
+  reset_password: 'Nova senha temporária gerada',
 };
 
 async function load(id: string) {
@@ -70,6 +72,8 @@ function ClientEditor({ client, audit, reload }: { client: AdminClient; audit: A
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [resetBusy, setResetBusy] = useState(false);
+  const [resetInfo, setResetInfo] = useState<TempPasswordInfo | null>(null);
 
   useEffect(() => {
     setPlan(client.plan);
@@ -108,6 +112,29 @@ function ClientEditor({ client, audit, reload }: { client: AdminClient; audit: A
     if (ok) update(block ? 'blocked' : 'active');
   };
 
+  const resetPassword = async () => {
+    const ok = await confirmAsync(
+      'Gerar nova senha',
+      `Gerar uma nova senha temporária para ${client.owner_name ?? client.owner_email ?? 'o responsável'}? A senha atual deixa de funcionar.`,
+      'Gerar nova senha',
+    );
+    if (!ok) return;
+    setError(null);
+    setResetBusy(true);
+    try {
+      const res = await callFunction<{ email: string; full_name: string | null; phone: string | null; temp_password: string }>(
+        'reset-user-password',
+        { organization_id: client.id },
+      );
+      setResetInfo({ name: res.full_name, email: res.email, password: res.temp_password, phone: res.phone });
+      reload();
+    } catch (e) {
+      setError(translateError(e));
+    } finally {
+      setResetBusy(false);
+    }
+  };
+
   const extend = (months: number) => {
     const today = todayISO();
     const current = parseDateBR(until);
@@ -126,7 +153,18 @@ function ClientEditor({ client, audit, reload }: { client: AdminClient; audit: A
         <Muted>
           Usuários: {client.users_count} · Cliente desde {formatDate(client.created_at.slice(0, 10))} · Último acesso {formatDateTime(client.last_seen_at)}
         </Muted>
+        {client.owner_email && !resetInfo ? (
+          <Button
+            title="Gerar nova senha temporária"
+            variant="secondary"
+            small
+            onPress={resetPassword}
+            loading={resetBusy}
+            style={{ alignSelf: 'flex-start' }}
+          />
+        ) : null}
       </Card>
+      {resetInfo ? <TempPasswordCard info={resetInfo} onClose={() => setResetInfo(null)} /> : null}
 
       <Card>
         <SectionTitle>Acesso</SectionTitle>

@@ -1,5 +1,8 @@
 // Edge Function: admin-create-client
-// Cria uma empresa cliente + usuário dono (owner) e envia o convite por e-mail.
+// Cria uma empresa cliente + usuário dono (owner) com uma SENHA TEMPORÁRIA.
+// Não envia e-mail (o e-mail grátis do Supabase é muito limitado): a senha é
+// devolvida UMA vez para o administrador repassar ao cliente pelo WhatsApp.
+// No primeiro acesso o cliente é obrigado a criar a própria senha.
 // Somente o super_admin pode chamar. Usa a chave service_role (somente no servidor).
 //
 // Corpo (JSON):
@@ -9,9 +12,9 @@
 //   "owner_email": "fulano@exemplo.com",
 //   "owner_phone": "(11) 98765-4321",   // opcional
 //   "plan": "mensal",                    // opcional
-//   "access_until": "2027-01-31",        // opcional (aaaa-mm-dd)
-//   "redirect_to": "https://seu-app.vercel.app/definir-senha" // opcional
+//   "access_until": "2027-01-31"         // opcional (aaaa-mm-dd)
 // }
+// Resposta: { ok, organization_id, user_id, email, temp_password }
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const corsHeaders = {
@@ -19,6 +22,14 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
+
+/** Senha temporária legível (sem 0/O, 1/l/I), ex.: "Kp7m-Xq3r-Za9w". */
+function tempPassword(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+  const bytes = crypto.getRandomValues(new Uint8Array(12));
+  const s = Array.from(bytes, (b) => chars[b % chars.length]).join('');
+  return `${s.slice(0, 4)}-${s.slice(4, 8)}-${s.slice(8, 12)}`;
+}
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -63,7 +74,6 @@ Deno.serve(async (req) => {
   const ownerPhone = (body.owner_phone ?? '').trim() || null;
   const plan = (body.plan ?? '').trim() || 'mensal';
   const accessUntil = (body.access_until ?? '').trim() || null;
-  const redirectTo = (body.redirect_to ?? '').trim() || Deno.env.get('SITE_URL') || undefined;
 
   if (!orgName) return json({ error: 'Informe o nome da empresa' }, 400);
   if (!ownerName) return json({ error: 'Informe o nome do responsável' }, 400);
@@ -78,29 +88,33 @@ Deno.serve(async (req) => {
     .single();
   if (orgErr || !org) return json({ error: 'Erro ao criar empresa: ' + orgErr?.message }, 500);
 
-  // 4) Convida o dono por e-mail (ele define a própria senha)
-  const { data: invite, error: invErr } = await admin.auth.admin.inviteUserByEmail(ownerEmail, {
-    data: { full_name: ownerName },
-    redirectTo,
+  // 4) Cria o usuário dono com senha temporária (e-mail já confirmado, sem envio de e-mail)
+  const password = tempPassword();
+  const { data: created, error: createErr } = await admin.auth.admin.createUser({
+    email: ownerEmail,
+    password,
+    email_confirm: true,
+    user_metadata: { full_name: ownerName },
   });
-  if (invErr || !invite.user) {
+  if (createErr || !created.user) {
     await admin.from('organizations').delete().eq('id', org.id);
-    const msg = /already|registered|exists/i.test(invErr?.message ?? '')
+    const msg = /already|registered|exists/i.test(createErr?.message ?? '')
       ? 'Este e-mail já possui cadastro.'
-      : 'Erro ao enviar convite: ' + invErr?.message;
+      : 'Erro ao criar usuário: ' + createErr?.message;
     return json({ error: msg }, 400);
   }
 
   // 5) Vincula o perfil à empresa como owner
   const { error: profErr } = await admin.from('profiles').upsert(
     {
-      user_id: invite.user.id,
+      user_id: created.user.id,
       organization_id: org.id,
       role: 'owner',
       full_name: ownerName,
       email: ownerEmail,
       phone: ownerPhone,
       status: 'active',
+      must_change_password: true,
     },
     { onConflict: 'user_id' },
   );
@@ -115,5 +129,5 @@ Deno.serve(async (req) => {
     details: { organization_name: orgName, owner_email: ownerEmail, plan, access_until: accessUntil },
   });
 
-  return json({ ok: true, organization_id: org.id, user_id: invite.user.id });
+  return json({ ok: true, organization_id: org.id, user_id: created.user.id, email: ownerEmail, temp_password: password });
 });

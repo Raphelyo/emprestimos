@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Switch, Text, View } from 'react-native';
 
 import { PhoneField } from '@/components/fields';
+import { TempPasswordCard, type TempPasswordInfo } from '@/components/TempPasswordCard';
 import {
   Badge,
   Button,
@@ -22,8 +23,9 @@ import {
 } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { fetchSettings, useLoad } from '@/lib/data';
+import { WHATSAPP_AUTO_ENABLED } from '@/lib/features';
 import { formatDate, formatDateTime, todayISO } from '@/lib/format';
-import { callFunction, passwordRedirectUrl, supabase, translateError } from '@/lib/supabase';
+import { callFunction, supabase, translateError } from '@/lib/supabase';
 import type { Profile } from '@/lib/types';
 import { DEFAULT_MESSAGE_TEMPLATE, fillTemplate } from '@/lib/whatsapp';
 
@@ -75,12 +77,7 @@ function ProfileCard({ profile, onSaved }: { profile: Profile | null; onSaved: (
     onSaved();
   };
 
-  const changePassword = async () => {
-    if (!profile?.email) return;
-    const { error } = await supabase.auth.resetPasswordForEmail(profile.email, { redirectTo: passwordRedirectUrl() });
-    if (error) notify('Erro', translateError(error));
-    else notify('E-mail enviado', 'Enviamos um link para você criar uma nova senha.');
-  };
+  const changePassword = () => router.push('/definir-senha');
 
   return (
     <Card>
@@ -144,23 +141,27 @@ function MessageSettingsCard() {
       </Notice>
       <Button title="Restaurar modelo padrão" variant="ghost" small onPress={() => setTemplate(DEFAULT_MESSAGE_TEMPLATE)} style={{ alignSelf: 'flex-start' }} />
 
-      <View style={{ height: 1, backgroundColor: colors.border }} />
-      <SectionTitle>Envio automático (WhatsApp Business)</SectionTitle>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <Switch value={auto} onValueChange={setAuto} />
-        <Text style={{ flex: 1 }}>Enviar lembrete automático antes do vencimento</Text>
-      </View>
-      <Field
-        label="Dias de antecedência"
-        value={days}
-        onChangeText={(t) => setDays(t.replace(/\D/g, '').slice(0, 2))}
-        keyboardType="number-pad"
-        hint="0 = no dia do vencimento"
-      />
-      <Muted>
-        Só funciona depois que o suporte configurar a conta oficial do WhatsApp Business. Até lá, nada é enviado automaticamente — use o botão
-        &quot;Cobrar&quot;.
-      </Muted>
+      {WHATSAPP_AUTO_ENABLED ? (
+        <>
+          <View style={{ height: 1, backgroundColor: colors.border }} />
+          <SectionTitle>Envio automático (WhatsApp Business)</SectionTitle>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <Switch value={auto} onValueChange={setAuto} />
+            <Text style={{ flex: 1 }}>Enviar lembrete automático antes do vencimento</Text>
+          </View>
+          <Field
+            label="Dias de antecedência"
+            value={days}
+            onChangeText={(t) => setDays(t.replace(/\D/g, '').slice(0, 2))}
+            keyboardType="number-pad"
+            hint="0 = no dia do vencimento"
+          />
+          <Muted>
+            Só funciona depois que o suporte configurar a conta oficial do WhatsApp Business. Até lá, nada é enviado automaticamente — use o botão
+            &quot;Cobrar&quot;.
+          </Muted>
+        </>
+      ) : null}
       {msg ? <Muted>{msg}</Muted> : null}
       <Button title="Salvar configurações" onPress={save} loading={busy} style={{ alignSelf: 'flex-start' }} />
     </Card>
@@ -183,21 +184,43 @@ function MembersCard() {
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [access, setAccess] = useState<TempPasswordInfo | null>(null);
+  const [resetting, setResetting] = useState<string | null>(null);
 
   const invite = async () => {
     setError(null);
     if (!name.trim() || !email.trim()) return setError('Informe nome e e-mail.');
     setBusy(true);
     try {
-      await callFunction('invite-member', { full_name: name.trim(), email: email.trim(), redirect_to: passwordRedirectUrl() });
+      const res = await callFunction<{ email: string; temp_password: string }>('invite-member', {
+        full_name: name.trim(),
+        email: email.trim(),
+      });
+      setAccess({ name: name.trim(), email: res.email, password: res.temp_password });
       setName('');
       setEmail('');
-      notify('Convite enviado', 'A pessoa receberá um e-mail para criar a senha.');
       reload();
     } catch (e) {
       setError(translateError(e));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const resetPassword = async (m: Profile) => {
+    const ok = await confirmAsync('Gerar nova senha', `Gerar uma nova senha temporária para ${m.full_name || m.email}? A senha atual deixa de funcionar.`);
+    if (!ok) return;
+    setResetting(m.user_id);
+    try {
+      const res = await callFunction<{ email: string; full_name: string | null; phone: string | null; temp_password: string }>(
+        'reset-user-password',
+        { user_id: m.user_id },
+      );
+      setAccess({ name: res.full_name, email: res.email, password: res.temp_password, phone: res.phone });
+    } catch (e) {
+      notify('Erro', translateError(e));
+    } finally {
+      setResetting(null);
     }
   };
 
@@ -223,18 +246,21 @@ function MembersCard() {
               <View style={{ alignItems: 'flex-end', gap: 6 }}>
                 <Badge label={m.status === 'active' ? 'Ativo' : 'Bloqueado'} tone={m.status === 'active' ? 'success' : 'danger'} />
                 <Button title={m.status === 'active' ? 'Bloquear' : 'Desbloquear'} variant="secondary" small onPress={() => toggle(m)} />
+                <Button title="Nova senha" variant="ghost" small onPress={() => resetPassword(m)} loading={resetting === m.user_id} />
               </View>
             ) : undefined
           }
         />
       ))}
-      <Text style={{ fontWeight: '600', marginTop: 8 }}>Convidar funcionário</Text>
+      {access ? <TempPasswordCard info={access} onClose={() => setAccess(null)} /> : null}
+      <Text style={{ fontWeight: '600', marginTop: 8 }}>Cadastrar funcionário</Text>
+      <Muted>Será gerada uma senha temporária para você enviar pelo WhatsApp. No primeiro acesso a pessoa cria a própria senha.</Muted>
       <FormRow>
         <Field label="Nome" value={name} onChangeText={setName} />
         <Field label="E-mail" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" />
       </FormRow>
       <ErrorText>{error}</ErrorText>
-      <Button title="Enviar convite" onPress={invite} loading={busy} style={{ alignSelf: 'flex-start' }} />
+      <Button title="Cadastrar e gerar senha" onPress={invite} loading={busy} style={{ alignSelf: 'flex-start' }} />
     </Card>
   );
 }

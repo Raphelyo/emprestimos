@@ -42,3 +42,9 @@ yarn-error.*
 
 # env
 .env
+
+# Backups do banco nunca vão para o repositório
+backup/
+*.sql.gz
+*.sql.gz.gpg
+*.dump

@@ -22,7 +22,7 @@ const SECTIONS = [
   {
     title: '4. Compartilhamento',
     body:
-      'Os dados ficam em provedores de nuvem (Supabase para banco de dados e Vercel para o site), que podem armazená-los fora do Brasil com salvaguardas contratuais. ' +
+      'Os dados ficam em provedores de nuvem (Supabase para banco de dados e Cloudflare para o site), que podem armazená-los fora do Brasil com salvaguardas contratuais. ' +
       'Se o envio automático por WhatsApp for ativado, o nome, telefone e valor da parcela são enviados à Meta (WhatsApp Business).',
   },
   {

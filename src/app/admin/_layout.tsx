@@ -8,6 +8,7 @@ import { useAuth } from '@/lib/auth';
 const ITEMS: NavItem[] = [
   { href: '/admin', label: 'Clientes', icon: '☰', exact: true },
   { href: '/admin/novo', label: 'Novo cliente', icon: '+' },
+  { href: '/definir-senha', label: 'Trocar senha', icon: '⚿' },
 ];
 
 export default function AdminLayout() {

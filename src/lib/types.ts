@@ -19,6 +19,8 @@ export interface Profile {
   phone: string | null;
   status: 'active' | 'blocked';
   last_seen_at: string | null;
+  /** Conta criada/redefinida com senha temporária: precisa criar a própria senha. */
+  must_change_password?: boolean;
 }
 
 export interface Person {

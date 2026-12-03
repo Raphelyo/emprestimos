@@ -16,6 +16,8 @@ interface AuthContextValue {
   /** Motivo do bloqueio (para a tela de acesso bloqueado). */
   blockedReason: string | null;
   isOwner: boolean;
+  /** Entrou com senha temporária: deve definir uma nova senha antes de tudo. */
+  mustChangePassword: boolean;
   refresh: () => Promise<void>;
   signOut: () => Promise<void>;
 }
@@ -51,7 +53,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     const { data: prof, error } = await supabase
       .from('profiles')
-      .select('user_id, organization_id, role, full_name, email, phone, status, last_seen_at')
+      .select('user_id, organization_id, role, full_name, email, phone, status, last_seen_at, must_change_password')
       .eq('user_id', s.user.id)
       .maybeSingle();
     if (error) {
@@ -135,6 +137,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       access,
       blockedReason,
       isOwner: profile?.role === 'owner',
+      mustChangePassword: !!session && !!profile?.must_change_password,
       refresh,
       signOut,
     }),

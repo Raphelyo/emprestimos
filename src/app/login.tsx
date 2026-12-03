@@ -1,10 +1,12 @@
 import { Link, Redirect } from 'expo-router';
+import * as Linking from 'expo-linking';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Text, View } from 'react-native';
 
 import { Button, Card, colors, ErrorText, Field, Loading, Muted, Notice } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
-import { isSupabaseConfigured, passwordRedirectUrl, supabase, translateError } from '@/lib/supabase';
+import { isSupabaseConfigured, supabase, translateError } from '@/lib/supabase';
+import { normalizeBRPhone } from '@/lib/whatsapp';
 
 export default function Login() {
   const { access } = useAuth();
@@ -30,18 +32,18 @@ export default function Login() {
     if (err) setError(translateError(err));
   };
 
-  const forgot = async () => {
+  // Sem e-mail automático (plano gratuito): a nova senha temporária é gerada
+  // pelo suporte (dono da empresa → funcionários; administrador → donos).
+  const support = normalizeBRPhone(process.env.EXPO_PUBLIC_SUPPORT_WHATSAPP);
+  const forgot = () => {
     setError(null);
-    setInfo(null);
-    if (!email.trim()) {
-      setError('Digite seu e-mail acima e toque novamente em "Esqueci minha senha".');
-      return;
+    setInfo(
+      'Peça uma nova senha temporária ao responsável da sua empresa ou ao suporte. Depois de entrar com ela, você cria a sua própria senha.',
+    );
+    if (support) {
+      const text = `Olá! Esqueci minha senha do sistema de empréstimos.${email.trim() ? ` Meu e-mail: ${email.trim()}` : ''}`;
+      Linking.openURL(`https://wa.me/${support}?text=${encodeURIComponent(text)}`);
     }
-    setBusy(true);
-    const { error: err } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: passwordRedirectUrl() });
-    setBusy(false);
-    if (err) setError(translateError(err));
-    else setInfo('Se o e-mail estiver cadastrado, você receberá um link para criar uma nova senha.');
   };
 
   return (
@@ -82,7 +84,7 @@ export default function Login() {
           {info ? <Notice tone="success">{info}</Notice> : null}
           <Button title="Entrar" onPress={signIn} loading={busy} />
           <Button title="Esqueci minha senha" variant="ghost" onPress={forgot} disabled={busy} />
-          <Muted>Não tem acesso? Fale com quem lhe vendeu o sistema para receber um convite por e-mail.</Muted>
+          <Muted>Não tem acesso? Fale com quem lhe vendeu o sistema para receber seu e-mail e senha temporária.</Muted>
         </Card>
         <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 16 }}>
           <Link href="/termos" style={{ color: '#9FB0C8' }}>

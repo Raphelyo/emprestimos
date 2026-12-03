@@ -16,8 +16,7 @@ export const supabase = createClient(url || 'https://nao-configurado.supabase.co
     storage: isWeb ? undefined : AsyncStorage,
     autoRefreshToken: true,
     persistSession: true,
-    // Necessário no navegador para os links de convite / redefinição de senha.
-    detectSessionInUrl: isWeb,
+    detectSessionInUrl: false,
   },
 });
 
@@ -35,6 +34,7 @@ export function translateError(err: unknown): string {
   if (/Invalid login credentials/i.test(msg)) return 'E-mail ou senha incorretos.';
   if (/Email not confirmed/i.test(msg)) return 'E-mail ainda não confirmado. Verifique sua caixa de entrada.';
   if (/Password should be at least/i.test(msg)) return 'A senha deve ter pelo menos 6 caracteres.';
+  if (/should be different from the old password/i.test(msg)) return 'A nova senha deve ser diferente da senha atual.';
   if (/row-level security|permission denied/i.test(msg))
     return 'Sem permissão para esta ação (acesso bloqueado ou expirado?).';
   if (/Failed to fetch|Network request failed/i.test(msg)) return 'Sem conexão com o servidor. Verifique sua internet.';
@@ -63,10 +63,10 @@ export async function callFunction<T = unknown>(name: string, body: Record<strin
   return data as T;
 }
 
-/** Endereço da tela "Criar senha" usado nos e-mails de convite e de redefinição. */
-export function passwordRedirectUrl(): string | undefined {
+/** Endereço do site (para o texto enviado ao cliente pelo WhatsApp). */
+export function siteUrl(): string | null {
   const site = process.env.EXPO_PUBLIC_SITE_URL;
-  if (site) return site.replace(/\/$/, '') + '/definir-senha';
-  if (isWeb && typeof window !== 'undefined') return window.location.origin + '/definir-senha';
-  return undefined;
+  if (site) return site.replace(/\/$/, '');
+  if (isWeb && typeof window !== 'undefined') return window.location.origin;
+  return null;
 }
