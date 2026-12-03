@@ -15,16 +15,25 @@ export interface ScheduleTableRow {
   statusColor?: string;
 }
 
-export function ScheduleTable({ rows, showPaid }: { rows: ScheduleTableRow[]; showPaid?: boolean }) {
+export function ScheduleTable({
+  rows,
+  showPaid,
+  showSplit = true,
+}: {
+  rows: ScheduleTableRow[];
+  showPaid?: boolean;
+  /** Mostra as colunas Juros e Amortização (padrão: sim). */
+  showSplit?: boolean;
+}) {
   return (
     <ScrollView horizontal contentContainerStyle={{ flexGrow: 1 }}>
-      <View style={{ minWidth: showPaid ? 560 : 480, flex: 1 }}>
+      <View style={{ minWidth: showPaid ? 560 : showSplit ? 480 : 300, flex: 1 }}>
         <View style={[s.row, s.head]}>
           <Text style={[s.cell, s.n, s.headText]}>Nº</Text>
           <Text style={[s.cell, s.headText]}>Vencimento</Text>
           <Text style={[s.cell, s.headText, s.right]}>Parcela</Text>
-          <Text style={[s.cell, s.headText, s.right]}>Juros</Text>
-          <Text style={[s.cell, s.headText, s.right]}>Amortização</Text>
+          {showSplit && <Text style={[s.cell, s.headText, s.right]}>Juros</Text>}
+          {showSplit && <Text style={[s.cell, s.headText, s.right]}>Amortização</Text>}
           {showPaid && <Text style={[s.cell, s.headText, s.right]}>Pago</Text>}
           {showPaid && <Text style={[s.cell, s.headText]}>Situação</Text>}
         </View>
@@ -33,8 +42,8 @@ export function ScheduleTable({ rows, showPaid }: { rows: ScheduleTableRow[]; sh
             <Text style={[s.cell, s.n]}>{r.number}</Text>
             <Text style={s.cell}>{formatDate(r.dueDate)}</Text>
             <Text style={[s.cell, s.right, { fontWeight: '600' }]}>{formatBRL(r.amount)}</Text>
-            <Text style={[s.cell, s.right]}>{formatBRL(r.interestPart ?? 0)}</Text>
-            <Text style={[s.cell, s.right]}>{formatBRL(r.principalPart ?? 0)}</Text>
+            {showSplit && <Text style={[s.cell, s.right]}>{formatBRL(r.interestPart ?? 0)}</Text>}
+            {showSplit && <Text style={[s.cell, s.right]}>{formatBRL(r.principalPart ?? 0)}</Text>}
             {showPaid && <Text style={[s.cell, s.right]}>{formatBRL(r.paid ?? 0)}</Text>}
             {showPaid && <Text style={[s.cell, { color: r.statusColor ?? colors.text, fontWeight: '600' }]}>{r.statusLabel}</Text>}
           </View>

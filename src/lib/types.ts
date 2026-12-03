@@ -1,4 +1,5 @@
 import type { InterestType } from './interest';
+import type { CalcMode, Periodicity, RateType } from './loanMath';
 
 export type Role = 'super_admin' | 'owner' | 'member';
 
@@ -48,6 +49,12 @@ export interface Loan {
   total_amount: number;
   status: LoanStatus;
   notes: string | null;
+  /** Parâmetros da simulação (migration 20261203000001). */
+  calc_mode?: CalcMode;
+  periodicity?: Periodicity;
+  rate_type?: RateType | null;
+  period_rate?: number | null;
+  desired_total?: number | null;
   created_at: string;
   people?: Pick<Person, 'id' | 'name' | 'phone'> | null;
 }
