@@ -38,6 +38,7 @@ import {
   type Loan,
   type Payment,
 } from '@/lib/types';
+import { PERIOD_RATE_SUFFIX, PERIODICITY_LABEL } from '@/lib/loanMath';
 
 interface LoanDetail {
   loan: Loan;
@@ -157,8 +158,17 @@ export default function EmprestimoDetalhe() {
           {lateCount > 0 && loan.status === 'active' && <Badge label={`${lateCount} parcela(s) atrasada(s)`} tone="danger" />}
         </View>
         <Text>
-          {formatBRL(loan.principal)} em {loan.installments_count}x · {INTEREST_LABEL[loan.interest_type]}
-          {loan.interest_type !== 'none' ? ` · ${formatPercent(loan.monthly_rate)} a.m.` : ''}
+          {formatBRL(loan.principal)} em {loan.installments_count}x{' '}
+          {PERIODICITY_LABEL[loan.periodicity ?? 'monthly'].toLowerCase()}
+          {loan.calc_mode === 'total'
+            ? ` · total combinado ${formatBRL(loan.total_amount)}`
+            : ` · ${INTEREST_LABEL[loan.interest_type]}`}
+          {loan.calc_mode !== 'total' && loan.period_rate != null && loan.periodicity && loan.periodicity !== 'monthly'
+            ? ` · ${formatPercent(loan.period_rate)} ${PERIOD_RATE_SUFFIX[loan.periodicity]}`
+            : ''}
+          {loan.interest_type !== 'none'
+            ? ` · ${loan.calc_mode === 'total' || (loan.periodicity ?? 'monthly') !== 'monthly' ? '≈ ' : ''}${formatPercent(loan.monthly_rate)} a.m.`
+            : ''}
         </Text>
         <Muted>
           Data do empréstimo: {formatDate(loan.start_date)} · 1º vencimento: {formatDate(loan.first_due_date)}
