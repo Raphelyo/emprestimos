@@ -1,0 +1,44 @@
+# Mantém o projeto GRATUITO do Supabase acordado.
+# O Supabase pausa projetos gratuitos depois de 7 dias sem uso; este workflow
+# faz uma leitura minúscula (tabela "health", sem dados de clientes) a cada 3 dias.
+#
+# Segredos necessários (GitHub > Settings > Secrets and variables > Actions):
+#   SUPABASE_URL       Project URL do Supabase (ex.: https://abcdxyz.supabase.co)
+#   SUPABASE_ANON_KEY  chave anon / publishable (a mesma usada no site)
+#
+# Rodar na hora: GitHub > Actions > "Manter Supabase ativo" > Run workflow.
+name: Manter Supabase ativo
+
+on:
+  schedule:
+    - cron: '17 11 */3 * *' # a cada 3 dias, 08:17 em Brasília
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ler a tabela health
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::error::Cadastre os segredos SUPABASE_URL e SUPABASE_ANON_KEY no GitHub (veja o README)."
+            exit 1
+          fi
+          URL="${SUPABASE_URL%/}/rest/v1/health?select=status&id=eq.1"
+          for i in 1 2 3; do
+            CODE=$(curl -sS -o resp.json -w '%{http_code}' "$URL" \
+              -H "apikey: $SUPABASE_ANON_KEY" \
+              -H "Authorization: Bearer $SUPABASE_ANON_KEY" || echo 000)
+            echo "Tentativa $i: HTTP $CODE — $(cat resp.json 2>/dev/null)"
+            if [ "$CODE" = "200" ]; then exit 0; fi
+            sleep 20
+          done
+          echo "::error::O Supabase não respondeu. Se o projeto já estiver pausado, entre em supabase.com e clique em Restore/Resume."
+          exit 1
