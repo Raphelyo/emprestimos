@@ -3,12 +3,13 @@ import * as Linking from 'expo-linking';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Text, View } from 'react-native';
 
-import { Button, Card, colors, ErrorText, Field, Loading, Muted, Notice } from '@/components/ui';
+import { Button, Card, useTheme, ErrorText, Field, Loading, Muted, Notice } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { isSupabaseConfigured, supabase, translateError } from '@/lib/supabase';
 import { normalizeBRPhone } from '@/lib/whatsapp';
 
 export default function Login() {
+  const { c: colors } = useTheme();
   const { access } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');

@@ -92,11 +92,10 @@ Deno.serve(async (req) => {
     const target = addDays(today, s.reminder_days_before ?? 1);
     const { data: insts, error } = await admin
       .from('installments')
-      .select('id, number, amount, paid_amount, due_date, loan_id, loans!inner(direction, status, installments_count, person_id, people(name, phone))')
+      .select('id, number, amount, paid_amount, due_date, loan_id, loans!inner(status, installments_count, person_id, people(name, phone))')
       .eq('organization_id', s.organization_id)
       .eq('due_date', target)
       .neq('status', 'paid')
-      .eq('loans.direction', 'lent')
       .eq('loans.status', 'active');
     if (error) continue;
 

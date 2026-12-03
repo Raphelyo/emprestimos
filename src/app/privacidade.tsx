@@ -11,7 +11,7 @@ const SECTIONS = [
     title: '2. Dados tratados',
     body:
       'Usuários: nome, e-mail, telefone, data do último acesso. Pessoas cadastradas pelos clientes: nome, telefone, CPF/CNPJ (opcional), e-mail, endereço, ' +
-      'valores de empréstimos, parcelas, pagamentos e mensagens de cobrança enviadas.',
+      'valores de empréstimos, parcelas, pagamentos, mensagens de cobrança enviadas e arquivos de garantia (fotos e PDFs) anexados pelos clientes.',
   },
   {
     title: '3. Finalidade e base legal',

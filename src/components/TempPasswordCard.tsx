@@ -3,7 +3,7 @@ import * as Linking from 'expo-linking';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 
-import { Button, Card, colors, Muted, Notice, SectionTitle } from '@/components/ui';
+import { Button, Card, useTheme, Muted, Notice, SectionTitle } from '@/components/ui';
 import { siteUrl } from '@/lib/supabase';
 import { normalizeBRPhone } from '@/lib/whatsapp';
 
@@ -37,6 +37,7 @@ export function accessMessage(info: TempPasswordInfo): string {
  * com botões para copiar e para enviar pelo WhatsApp.
  */
 export function TempPasswordCard({ info, onClose, closeLabel = 'Concluir' }: { info: TempPasswordInfo; onClose: () => void; closeLabel?: string }) {
+  const { c: colors } = useTheme();
   const [copied, setCopied] = useState<string | null>(null);
   const message = accessMessage(info);
   const phone = normalizeBRPhone(info.phone);
@@ -62,7 +63,7 @@ export function TempPasswordCard({ info, onClose, closeLabel = 'Concluir' }: { i
         {info.email}
       </Text>
       <Muted>Senha temporária</Muted>
-      <Text selectable style={{ fontSize: 24, fontWeight: '700', letterSpacing: 1, color: colors.text, fontFamily: 'monospace' }}>
+      <Text selectable style={{ fontSize: 24, letterSpacing: 1, color: colors.text, fontFamily: 'JetBrainsMono_700Bold' }}>
         {info.password}
       </Text>
       <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>

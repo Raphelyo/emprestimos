@@ -17,7 +17,11 @@ jobs:
       - run: npm ci
       - name: Verificar tipos (TypeScript)
         run: npx tsc --noEmit
-      - name: Testes (cálculo de juros)
+      - name: Testes (cálculo, cobranças, painel)
         run: npx jest --ci
+      - name: Conferir supabase/setup_completo.sql (gerado a partir das migrations)
+        run: |
+          node scripts/gerar-setup-sql.mjs
+          git diff --exit-code supabase/setup_completo.sql
       - name: Gerar site (web)
         run: npx expo export --platform web

@@ -1,63 +1,45 @@
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import type { ReactNode } from 'react';
+import { View } from 'react-native';
 
-import { formatBRL, formatDate } from '@/lib/format';
-import { colors } from './ui';
+import { fonts, T, tabular, useTheme } from './ui';
 
-export interface ScheduleTableRow {
-  key: string;
-  number: number;
-  dueDate: string;
-  amount: number;
-  interestPart?: number;
-  principalPart?: number;
-  paid?: number;
-  statusLabel?: string;
-  statusColor?: string;
+export interface Column {
+  label: string;
+  /** Largura relativa. */
+  flex?: number;
+  align?: 'left' | 'right' | 'center';
+  minWidth?: number;
 }
 
-export function ScheduleTable({
-  rows,
-  showPaid,
-  showSplit = true,
-}: {
-  rows: ScheduleTableRow[];
-  showPaid?: boolean;
-  /** Mostra as colunas Juros e Amortização (padrão: sim). */
-  showSplit?: boolean;
-}) {
+/** Tabela simples com cabeçalho; números em fonte mono tabular. */
+export function Table({ columns, rows }: { columns: Column[]; rows: { key: string; cells: ReactNode[]; muted?: boolean }[] }) {
+  const { c } = useTheme();
+  const cellStyle = (col: Column) => ({
+    flex: col.flex ?? 1,
+    minWidth: col.minWidth ?? 0,
+    alignItems: (col.align === 'right' ? 'flex-end' : col.align === 'center' ? 'center' : 'flex-start') as 'flex-end' | 'center' | 'flex-start',
+    justifyContent: 'center' as const,
+  });
   return (
-    <ScrollView horizontal contentContainerStyle={{ flexGrow: 1 }}>
-      <View style={{ minWidth: showPaid ? 560 : showSplit ? 480 : 300, flex: 1 }}>
-        <View style={[s.row, s.head]}>
-          <Text style={[s.cell, s.n, s.headText]}>Nº</Text>
-          <Text style={[s.cell, s.headText]}>Vencimento</Text>
-          <Text style={[s.cell, s.headText, s.right]}>Parcela</Text>
-          {showSplit && <Text style={[s.cell, s.headText, s.right]}>Juros</Text>}
-          {showSplit && <Text style={[s.cell, s.headText, s.right]}>Amortização</Text>}
-          {showPaid && <Text style={[s.cell, s.headText, s.right]}>Pago</Text>}
-          {showPaid && <Text style={[s.cell, s.headText]}>Situação</Text>}
-        </View>
-        {rows.map((r) => (
-          <View key={r.key} style={s.row}>
-            <Text style={[s.cell, s.n]}>{r.number}</Text>
-            <Text style={s.cell}>{formatDate(r.dueDate)}</Text>
-            <Text style={[s.cell, s.right, { fontWeight: '600' }]}>{formatBRL(r.amount)}</Text>
-            {showSplit && <Text style={[s.cell, s.right]}>{formatBRL(r.interestPart ?? 0)}</Text>}
-            {showSplit && <Text style={[s.cell, s.right]}>{formatBRL(r.principalPart ?? 0)}</Text>}
-            {showPaid && <Text style={[s.cell, s.right]}>{formatBRL(r.paid ?? 0)}</Text>}
-            {showPaid && <Text style={[s.cell, { color: r.statusColor ?? colors.text, fontWeight: '600' }]}>{r.statusLabel}</Text>}
+    <View>
+      <View style={{ flexDirection: 'row', gap: 8, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: c.border }}>
+        {columns.map((col) => (
+          <View key={col.label} style={cellStyle(col)}>
+            <T variant="small" style={{ fontFamily: fonts.textSemi, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+              {col.label}
+            </T>
           </View>
         ))}
       </View>
-    </ScrollView>
+      {rows.map((r) => (
+        <View key={r.key} style={{ flexDirection: 'row', gap: 8, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: c.border, opacity: r.muted ? 0.65 : 1 }}>
+          {r.cells.map((cell, i) => (
+            <View key={i} style={cellStyle(columns[i])}>
+              {typeof cell === 'string' || typeof cell === 'number' ? <T style={[tabular, { fontSize: 14 }]}>{cell}</T> : cell}
+            </View>
+          ))}
+        </View>
+      ))}
+    </View>
   );
 }
-
-const s = StyleSheet.create({
-  row: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: '#EEF1F5', paddingVertical: 8 },
-  head: { backgroundColor: '#F7F9FC' },
-  headText: { fontWeight: '700', color: colors.muted, fontSize: 13 },
-  cell: { flex: 1, paddingHorizontal: 6, fontSize: 14, color: colors.text },
-  n: { flex: 0, width: 40 },
-  right: { textAlign: 'right' },
-});

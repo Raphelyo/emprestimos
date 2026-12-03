@@ -2,11 +2,12 @@ import { Redirect } from 'expo-router';
 import * as Linking from 'expo-linking';
 import { Text, View } from 'react-native';
 
-import { Button, Card, colors, Loading } from '@/components/ui';
+import { Button, Card, useTheme, Loading } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { normalizeBRPhone } from '@/lib/whatsapp';
 
 export default function Bloqueado() {
+  const { c: colors } = useTheme();
   const { access, blockedReason, refresh, signOut, organization } = useAuth();
   const support = normalizeBRPhone(process.env.EXPO_PUBLIC_SUPPORT_WHATSAPP);
 
@@ -18,7 +19,7 @@ export default function Bloqueado() {
     <View style={{ flex: 1, backgroundColor: colors.bg, justifyContent: 'center', padding: 16 }}>
       <Card style={{ maxWidth: 460, width: '100%', alignSelf: 'center', alignItems: 'stretch' }}>
         <Text style={{ fontSize: 40, textAlign: 'center' }}>🔒</Text>
-        <Text style={{ fontSize: 22, fontWeight: '700', textAlign: 'center', color: colors.text }}>
+        <Text style={{ fontSize: 22, fontFamily: 'Sora_700Bold', textAlign: 'center', color: colors.text }}>
           Acesso bloqueado — fale com o suporte
         </Text>
         {organization ? <Text style={{ textAlign: 'center', color: colors.muted }}>{organization.name}</Text> : null}

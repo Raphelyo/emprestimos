@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { Switch, Text, View } from 'react-native';
+import { useState } from 'react';
+import { View } from 'react-native';
 
 import { PhoneField } from '@/components/fields';
 import { TempPasswordCard, type TempPasswordInfo } from '@/components/TempPasswordCard';
@@ -8,26 +8,23 @@ import {
   Badge,
   Button,
   Card,
-  colors,
+  T,
   confirmAsync,
   ErrorText,
   Field,
   FormRow,
   ListItem,
   Muted,
-  Notice,
   notify,
   Screen,
   SectionTitle,
   Title,
 } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
-import { fetchSettings, useLoad } from '@/lib/data';
-import { WHATSAPP_AUTO_ENABLED } from '@/lib/features';
-import { formatDate, formatDateTime, todayISO } from '@/lib/format';
+import { useLoad } from '@/lib/data';
+import { formatDate, formatDateTime } from '@/lib/format';
 import { callFunction, supabase, translateError } from '@/lib/supabase';
 import type { Profile } from '@/lib/types';
-import { DEFAULT_MESSAGE_TEMPLATE, fillTemplate } from '@/lib/whatsapp';
 
 export default function Configuracoes() {
   const { profile, organization, isOwner, refresh, signOut } = useAuth();
@@ -37,7 +34,7 @@ export default function Configuracoes() {
       <Title>Ajustes</Title>
       <Card>
         <SectionTitle>Empresa</SectionTitle>
-        <Text style={{ fontSize: 16, fontWeight: '600' }}>{organization?.name}</Text>
+        <T variant="h3">{organization?.name}</T>
         <Muted>
           Plano: {organization?.plan} · Acesso válido até: {organization?.access_until ? formatDate(organization.access_until) : 'sem data'}
         </Muted>
@@ -45,13 +42,12 @@ export default function Configuracoes() {
       </Card>
 
       <ProfileCard profile={profile} onSaved={refresh} />
-      {isOwner ? <MessageSettingsCard /> : null}
       {isOwner ? <MembersCard /> : null}
 
       <Card>
         <SectionTitle>Mais</SectionTitle>
         <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
-          <Button title="Lembretes" variant="secondary" onPress={() => router.push('/lembretes')} />
+          <Button title="Regras de cobrança" variant="secondary" onPress={() => router.push('/cobrancas')} />
           <Button title="Termos de Uso" variant="secondary" onPress={() => router.push('/termos')} />
           <Button title="Política de Privacidade" variant="secondary" onPress={() => router.push('/privacidade')} />
           <Button title="Sair" variant="danger" onPress={signOut} />
@@ -92,78 +88,6 @@ function ProfileCard({ profile, onSaved }: { profile: Profile | null; onSaved: (
         <Button title="Salvar" onPress={save} loading={busy} />
         <Button title="Trocar senha" variant="secondary" onPress={changePassword} />
       </View>
-    </Card>
-  );
-}
-
-function MessageSettingsCard() {
-  const { organization } = useAuth();
-  const { data, loading } = useLoad(fetchSettings);
-  const [template, setTemplate] = useState('');
-  const [auto, setAuto] = useState(false);
-  const [days, setDays] = useState('1');
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (loading) return;
-    setTemplate(data?.message_template?.trim() || DEFAULT_MESSAGE_TEMPLATE);
-    setAuto(data?.auto_whatsapp ?? false);
-    setDays(String(data?.reminder_days_before ?? 1));
-  }, [data, loading]);
-
-  const save = async () => {
-    if (!organization) return;
-    const d = Number(days);
-    if (!Number.isInteger(d) || d < 0 || d > 30) return setMsg('Dias de antecedência: de 0 a 30.');
-    setBusy(true);
-    setMsg(null);
-    const { error } = await supabase.from('org_settings').upsert({
-      organization_id: organization.id,
-      message_template: template.trim() || null,
-      auto_whatsapp: auto,
-      reminder_days_before: d,
-    });
-    setBusy(false);
-    setMsg(error ? translateError(error) : 'Configurações salvas.');
-  };
-
-  return (
-    <Card>
-      <SectionTitle>Mensagem de cobrança (WhatsApp)</SectionTitle>
-      <Muted>
-        Use os campos: {'{nome}'} (primeiro nome), {'{nome_completo}'}, {'{valor}'}, {'{vencimento}'} e {'{parcela}'}. A mensagem pode ser
-        editada antes de cada envio.
-      </Muted>
-      <Field label="Modelo" value={template} onChangeText={setTemplate} multiline />
-      <Notice tone="info">
-        Prévia: {fillTemplate(template || DEFAULT_MESSAGE_TEMPLATE, { nome: 'Maria Silva', valor: 250, vencimento: todayISO(), parcela: '2/6' })}
-      </Notice>
-      <Button title="Restaurar modelo padrão" variant="ghost" small onPress={() => setTemplate(DEFAULT_MESSAGE_TEMPLATE)} style={{ alignSelf: 'flex-start' }} />
-
-      {WHATSAPP_AUTO_ENABLED ? (
-        <>
-          <View style={{ height: 1, backgroundColor: colors.border }} />
-          <SectionTitle>Envio automático (WhatsApp Business)</SectionTitle>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-            <Switch value={auto} onValueChange={setAuto} />
-            <Text style={{ flex: 1 }}>Enviar lembrete automático antes do vencimento</Text>
-          </View>
-          <Field
-            label="Dias de antecedência"
-            value={days}
-            onChangeText={(t) => setDays(t.replace(/\D/g, '').slice(0, 2))}
-            keyboardType="number-pad"
-            hint="0 = no dia do vencimento"
-          />
-          <Muted>
-            Só funciona depois que o suporte configurar a conta oficial do WhatsApp Business. Até lá, nada é enviado automaticamente — use o botão
-            &quot;Cobrar&quot;.
-          </Muted>
-        </>
-      ) : null}
-      {msg ? <Muted>{msg}</Muted> : null}
-      <Button title="Salvar configurações" onPress={save} loading={busy} style={{ alignSelf: 'flex-start' }} />
     </Card>
   );
 }
@@ -253,7 +177,7 @@ function MembersCard() {
         />
       ))}
       {access ? <TempPasswordCard info={access} onClose={() => setAccess(null)} /> : null}
-      <Text style={{ fontWeight: '600', marginTop: 8 }}>Cadastrar funcionário</Text>
+      <T variant="label" style={{ marginTop: 8 }}>Cadastrar funcionário</T>
       <Muted>Será gerada uma senha temporária para você enviar pelo WhatsApp. No primeiro acesso a pessoa cria a própria senha.</Muted>
       <FormRow>
         <Field label="Nome" value={name} onChangeText={setName} />

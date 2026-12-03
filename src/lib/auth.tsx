@@ -15,7 +15,10 @@ interface AuthContextValue {
   access: AccessState;
   /** Motivo do bloqueio (para a tela de acesso bloqueado). */
   blockedReason: string | null;
+  /** Dono da empresa (o administrador do sistema conta como dono da própria empresa). */
   isOwner: boolean;
+  /** Administrador do sistema (vê o menu Clientes). */
+  isSuperAdmin: boolean;
   /** Entrou com senha temporária: deve definir uma nova senha antes de tudo. */
   mustChangePassword: boolean;
   refresh: () => Promise<void>;
@@ -27,7 +30,9 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 function computeAccess(profile: Profile | null, org: Organization | null): { access: AccessState; reason: string | null } {
   if (!profile) return { access: 'blocked', reason: 'Seu usuário ainda não foi vinculado a uma empresa.' };
   if (profile.status !== 'active') return { access: 'blocked', reason: 'Seu usuário está bloqueado.' };
-  if (profile.role === 'super_admin') return { access: 'super_admin', reason: null };
+  // Administrador sem empresa própria: só o painel de clientes.
+  if (profile.role === 'super_admin' && !org) return { access: 'super_admin', reason: null };
+  if (profile.role === 'super_admin' && org) return { access: 'active', reason: null };
   if (!org) return { access: 'blocked', reason: 'Seu usuário ainda não foi vinculado a uma empresa.' };
   if (org.status !== 'active') return { access: 'blocked', reason: 'O acesso da sua empresa está bloqueado.' };
   if (org.access_until && org.access_until < todayISO())
@@ -136,7 +141,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       organization,
       access,
       blockedReason,
-      isOwner: profile?.role === 'owner',
+      isOwner: profile?.role === 'owner' || (profile?.role === 'super_admin' && !!organization),
+      isSuperAdmin: profile?.role === 'super_admin',
       mustChangePassword: !!session && !!profile?.must_change_password,
       refresh,
       signOut,

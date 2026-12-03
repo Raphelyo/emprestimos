@@ -1,5 +1,8 @@
-import type { InterestType } from './interest';
-import type { CalcMode, Periodicity, RateType } from './loanMath';
+import type { Periodicity, RateType } from './loanMath';
+
+export type InterestType = 'none' | 'simple' | 'compound';
+/** rate = % ao mês · fixed = R$ por mês · total = total a receber */
+export type CalcMode = 'rate' | 'fixed' | 'total';
 
 export type Role = 'super_admin' | 'owner' | 'member';
 
@@ -35,13 +38,11 @@ export interface Person {
   created_at: string;
 }
 
-export type Direction = 'lent' | 'borrowed';
 export type LoanStatus = 'active' | 'paid' | 'cancelled';
 
 export interface Loan {
   id: string;
   person_id: string;
-  direction: Direction;
   principal: number;
   interest_type: InterestType;
   monthly_rate: number;
@@ -51,12 +52,13 @@ export interface Loan {
   total_amount: number;
   status: LoanStatus;
   notes: string | null;
-  /** Parâmetros da simulação (migration 20261203000001). */
+  /** Parâmetros da simulação. */
   calc_mode?: CalcMode;
   periodicity?: Periodicity;
   rate_type?: RateType | null;
   period_rate?: number | null;
   desired_total?: number | null;
+  monthly_interest_amount?: number | null;
   created_at: string;
   people?: Pick<Person, 'id' | 'name' | 'phone'> | null;
 }
@@ -78,7 +80,6 @@ export interface Installment {
 export interface InstallmentWithLoan extends Installment {
   loans: {
     id: string;
-    direction: Direction;
     status: LoanStatus;
     installments_count: number;
     person_id: string;
@@ -91,26 +92,27 @@ export interface Payment {
   loan_id: string;
   amount: number;
   paid_at: string;
+  installment_id: string | null;
   method: string | null;
   notes: string | null;
   created_at: string;
 }
 
+/** Tipo de cobrança: lembrete antes, no dia do vencimento, atraso ou envio avulso. */
+export type ChargeKind = 'lembrete' | 'vencimento' | 'atraso' | 'manual';
+
 export interface MessageLog {
   id: string;
   person_id: string | null;
   loan_id: string | null;
+  installment_id: string | null;
+  kind: ChargeKind | null;
   channel: 'whatsapp_link' | 'whatsapp_api';
   phone: string | null;
   message: string;
   status: string;
   created_at: string;
 }
-
-export const DIRECTION_LABEL: Record<Direction, string> = {
-  lent: 'Emprestei (a receber)',
-  borrowed: 'Peguei emprestado (a pagar)',
-};
 
 export const INTEREST_LABEL: Record<InterestType, string> = {
   none: 'Sem juros',
@@ -126,4 +128,16 @@ export const LOAN_STATUS_LABEL: Record<LoanStatus, string> = {
 
 export function installmentOpen(i: Pick<Installment, 'amount' | 'paid_amount'>): number {
   return Math.max(0, Math.round((Number(i.amount) - Number(i.paid_amount)) * 100) / 100);
+}
+
+export interface Guarantee {
+  id: string;
+  organization_id: string;
+  loan_id: string;
+  path: string;
+  name: string;
+  mime: string;
+  size: number;
+  description: string | null;
+  created_at: string;
 }

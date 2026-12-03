@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { Text } from 'react-native';
 
-import { Button, Card, colors, Notice, Screen, Title } from './ui';
+import { Button, Card, useTheme, Notice, Screen, Title } from './ui';
 
 export interface LegalSection {
   title: string;
@@ -9,6 +9,7 @@ export interface LegalSection {
 }
 
 export function LegalPage({ title, sections }: { title: string; sections: LegalSection[] }) {
+  const { c: colors } = useTheme();
   return (
     <Screen maxWidth={820}>
       <Button
@@ -26,7 +27,7 @@ export function LegalPage({ title, sections }: { title: string; sections: LegalS
       <Card>
         {sections.map((s) => (
           <Text key={s.title} style={{ color: colors.text, lineHeight: 22 }}>
-            <Text style={{ fontWeight: '700' }}>{s.title + '\n'}</Text>
+            <Text style={{ fontFamily: 'Sora_700Bold' }}>{s.title + '\n'}</Text>
             {s.body}
           </Text>
         ))}

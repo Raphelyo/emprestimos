@@ -1,5 +1,5 @@
-import { Field } from './ui';
 import { maskDate, maskPhone } from '@/lib/format';
+import { Field } from './ui';
 
 export function DateField({
   label,
@@ -24,6 +24,7 @@ export function DateField({
       maxLength={10}
       error={error}
       hint={hint}
+      mono
     />
   );
 }
@@ -50,6 +51,8 @@ export function MoneyField({
       keyboardType="decimal-pad"
       error={error}
       hint={hint}
+      prefix="R$"
+      mono
     />
   );
 }

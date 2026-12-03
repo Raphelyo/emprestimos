@@ -1,338 +1,224 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Modal, ScrollView, Text, View } from 'react-native';
+import { View } from 'react-native';
 
 import { ChargeModal, type ChargeTarget } from '@/components/ChargeModal';
-import { DateField, MoneyField } from '@/components/fields';
-import { ScheduleTable } from '@/components/ScheduleTable';
+import { Guarantees } from '@/components/Guarantees';
+import { ReceiveModal, type ReceiveTarget } from '@/components/ReceiveModal';
 import {
-  Badge,
   Button,
   Card,
-  Chips,
-  colors,
   confirmAsync,
-  Empty,
   ErrorText,
-  Field,
-  FormRow,
-  ListItem,
+  Fact,
+  fonts,
   Loading,
   Muted,
+  Notice,
   notify,
+  Pill,
+  ProgressBar,
   Screen,
   SectionTitle,
-  StatCard,
+  T,
+  tabular,
   Title,
+  useTheme,
 } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
-import { useLoad } from '@/lib/data';
-import { formatBRL, formatDate, formatPercent, numberToInput, parseBRL, parseDateBR, todayISO } from '@/lib/format';
-import { supabase, translateError } from '@/lib/supabase';
-import {
-  DIRECTION_LABEL,
-  INTEREST_LABEL,
-  installmentOpen,
-  LOAN_STATUS_LABEL,
-  type Installment,
-  type Loan,
-  type Payment,
-} from '@/lib/types';
-import { PERIOD_RATE_SUFFIX, PERIODICITY_LABEL } from '@/lib/loanMath';
-
-interface LoanDetail {
-  loan: Loan;
-  installments: Installment[];
-  payments: Payment[];
-}
-
-async function loadLoan(id: string): Promise<LoanDetail> {
-  const [l, i, p] = await Promise.all([
-    supabase.from('loans').select('*, people(id, name, phone)').eq('id', id).single(),
-    supabase.from('installments').select('*').eq('loan_id', id).order('number'),
-    supabase.from('payments').select('*').eq('loan_id', id).order('paid_at', { ascending: false }),
-  ]);
-  for (const r of [l, i, p]) if (r.error) throw new Error(r.error.message);
-  return { loan: l.data as Loan, installments: (i.data ?? []) as Installment[], payments: (p.data ?? []) as Payment[] };
-}
-
-type Method = 'pix' | 'dinheiro' | 'transferencia' | 'outro';
-const METHOD_LABEL: Record<Method, string> = { pix: 'Pix', dinheiro: 'Dinheiro', transferencia: 'Transferência', outro: 'Outro' };
+import { deleteLoan, fetchLoanDetail, undoInstallment, useLoad } from '@/lib/data';
+import { formatBRL, formatDate, todayISO } from '@/lib/format';
+import { describeLoan, remainingOf, statusPill, summarizeLoan } from '@/lib/loans';
+import { translateError } from '@/lib/supabase';
+import type { Installment } from '@/lib/types';
 
 export default function EmprestimoDetalhe() {
+  const { c } = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { isOwner } = useAuth();
-  const { data, loading, error, reload } = useLoad(() => loadLoan(id), [id]);
-  const [payOpen, setPayOpen] = useState(false);
+  const { data, loading, error, reload } = useLoad(() => fetchLoanDetail(id), [id]);
+  const [receive, setReceive] = useState<ReceiveTarget | null>(null);
   const [charge, setCharge] = useState<ChargeTarget | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [undoing, setUndoing] = useState<string | null>(null);
 
   if (loading && !data) return <Loading />;
   if (!data)
     return (
       <Screen>
         <ErrorText>{error ?? 'Empréstimo não encontrado.'}</ErrorText>
+        <Button title="Voltar" variant="secondary" onPress={() => router.replace('/emprestimos')} style={{ alignSelf: 'flex-start' }} />
       </Screen>
     );
 
-  const { loan, installments, payments } = data;
+  const { loan, installments } = data;
   const today = todayISO();
-  const outstanding = installments.reduce((s, i) => s + installmentOpen(i), 0);
-  const paidTotal = payments.reduce((s, p) => s + Number(p.amount), 0);
-  const nextOpen = installments.find((i) => i.status !== 'paid') ?? null;
-  const lateCount = installments.filter((i) => i.status !== 'paid' && i.due_date < today).length;
-  const isLent = loan.direction === 'lent';
+  const s = summarizeLoan(loan, installments, today);
+  const pill = statusPill(s);
+  const name = loan.people?.name ?? '';
+  const n = loan.installments_count;
 
-  const statusOf = (i: Installment) => {
-    if (i.status === 'paid') return { label: `Pago ${formatDate(i.paid_at)}`, color: colors.success };
-    if (loan.status === 'cancelled') return { label: 'Cancelado', color: colors.muted };
-    if (i.due_date < today) return { label: i.status === 'partial' ? 'Parcial · atrasado' : 'Atrasado', color: colors.danger };
-    if (i.status === 'partial') return { label: 'Parcial', color: colors.warning };
-    return { label: 'Em aberto', color: colors.muted };
+  const instStatus = (i: Installment): { label: string; tone: 'success' | 'danger' | 'gold' | 'neutral' } => {
+    if (i.status === 'paid') return { label: `Pago ${formatDate(i.paid_at)}`, tone: 'success' };
+    const late = i.due_date < today;
+    if (i.status === 'partial') return { label: late ? 'Parcial · atrasada' : 'Parcial', tone: late ? 'danger' : 'gold' };
+    if (late) return { label: 'Atrasada', tone: 'danger' };
+    if (i.due_date === today) return { label: 'Vence hoje', tone: 'gold' };
+    return { label: 'Em aberto', tone: 'neutral' };
   };
 
-  const deletePayment = async (p: Payment) => {
-    const ok = await confirmAsync('Excluir pagamento', `Excluir o pagamento de ${formatBRL(p.amount)} de ${formatDate(p.paid_at)}?`, 'Excluir');
+  const undo = async (i: Installment) => {
+    const ok = await confirmAsync('Desfazer recebimento', `Apagar os recebimentos da parcela ${i.number}/${n}?`, 'Desfazer');
     if (!ok) return;
-    const { error: err } = await supabase.from('payments').delete().eq('id', p.id);
-    if (err) return notify('Erro', translateError(err));
-    reload();
+    setUndoing(i.id);
+    try {
+      await undoInstallment(i.id);
+      reload();
+    } catch (e) {
+      notify('Erro', translateError(e));
+    } finally {
+      setUndoing(null);
+    }
   };
 
-  const setCancelled = async (cancel: boolean) => {
-    const ok = await confirmAsync(
-      cancel ? 'Cancelar empréstimo' : 'Reativar empréstimo',
-      cancel ? 'O empréstimo deixa de aparecer nos valores a receber/pagar. Deseja continuar?' : 'Reativar este empréstimo?',
-    );
-    if (!ok) return;
-    const newStatus = cancel ? 'cancelled' : installments.every((i) => i.status === 'paid') ? 'paid' : 'active';
-    const { error: err } = await supabase.from('loans').update({ status: newStatus }).eq('id', loan.id);
-    if (err) return notify('Erro', translateError(err));
-    reload();
-  };
-
-  const deleteLoan = async () => {
-    const ok = await confirmAsync('Excluir empréstimo', 'Excluir definitivamente este empréstimo, parcelas e pagamentos?', 'Excluir');
-    if (!ok) return;
-    const { error: err } = await supabase.from('loans').delete().eq('id', loan.id);
-    if (err) return notify('Erro', translateError(err));
-    router.replace('/emprestimos');
+  const remove = async () => {
+    setDeleting(true);
+    try {
+      await deleteLoan(loan.id);
+      router.replace('/emprestimos');
+    } catch (e) {
+      notify('Erro', translateError(e));
+      setDeleting(false);
+    }
   };
 
   return (
     <Screen refreshing={loading} onRefresh={reload}>
-      <Title
-        right={
-          loan.status === 'active' ? (
-            <>
-              {isLent && nextOpen && (
-                <Button
-                  title="Cobrar no WhatsApp"
-                  variant="whatsapp"
-                  small
-                  onPress={() =>
-                    setCharge({
-                      personId: loan.person_id,
-                      personName: loan.people?.name ?? '',
-                      phone: loan.people?.phone ?? null,
-                      loanId: loan.id,
-                      installmentId: nextOpen.id,
-                      amount: installmentOpen(nextOpen),
-                      dueDate: nextOpen.due_date,
-                      parcela: `${nextOpen.number}/${loan.installments_count}`,
-                    })
-                  }
-                />
-              )}
-              <Button title={isLent ? 'Registrar recebimento' : 'Registrar pagamento'} small onPress={() => setPayOpen(true)} />
-            </>
-          ) : undefined
-        }
-      >
-        {loan.people?.name ?? 'Empréstimo'}
+      <Button title="‹ Empréstimos" variant="ghost" small onPress={() => router.navigate('/emprestimos')} style={{ alignSelf: 'flex-start', paddingHorizontal: 0 }} />
+      <Title subtitle={describeLoan(loan)} right={<Pill label={pill.label} tone={pill.tone} />}>
+        {name || 'Empréstimo'}
       </Title>
 
-      <Card>
-        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-          <Badge label={LOAN_STATUS_LABEL[loan.status]} tone={loan.status === 'paid' ? 'success' : loan.status === 'active' ? 'info' : 'neutral'} />
-          <Badge label={DIRECTION_LABEL[loan.direction]} tone={isLent ? 'success' : 'info'} />
-          {lateCount > 0 && loan.status === 'active' && <Badge label={`${lateCount} parcela(s) atrasada(s)`} tone="danger" />}
-        </View>
-        <Text>
-          {formatBRL(loan.principal)} em {loan.installments_count}x{' '}
-          {PERIODICITY_LABEL[loan.periodicity ?? 'monthly'].toLowerCase()}
-          {loan.calc_mode === 'total'
-            ? ` · total combinado ${formatBRL(loan.total_amount)}`
-            : ` · ${INTEREST_LABEL[loan.interest_type]}`}
-          {loan.calc_mode !== 'total' && loan.period_rate != null && loan.periodicity && loan.periodicity !== 'monthly'
-            ? ` · ${formatPercent(loan.period_rate)} ${PERIOD_RATE_SUFFIX[loan.periodicity]}`
-            : ''}
-          {loan.interest_type !== 'none'
-            ? ` · ${loan.calc_mode === 'total' || (loan.periodicity ?? 'monthly') !== 'monthly' ? '≈ ' : ''}${formatPercent(loan.monthly_rate)} a.m.`
-            : ''}
-        </Text>
-        <Muted>
-          Data do empréstimo: {formatDate(loan.start_date)} · 1º vencimento: {formatDate(loan.first_due_date)}
-        </Muted>
-        {loan.notes ? <Muted>{loan.notes}</Muted> : null}
-        <Button title="Ver pessoa" variant="ghost" small onPress={() => router.push(`/pessoas/${loan.person_id}`)} style={{ alignSelf: 'flex-start' }} />
-      </Card>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16, alignItems: 'flex-start' }}>
+        <Card style={{ flexGrow: 1, flexBasis: 300, minWidth: 0 }}>
+          <SectionTitle>Resumo</SectionTitle>
+          <View>
+            <Fact label="Emprestado" value={formatBRL(loan.principal)} />
+            <Fact label="Total" value={formatBRL(s.total)} />
+            <Fact label="Lucro" value={formatBRL(Number(s.total) - Number(loan.principal))} color={c.gold} />
+            <Fact label="Recebido" value={formatBRL(s.received)} color={c.accent} />
+            <Fact label="Falta" value={formatBRL(s.remaining)} color={s.state === 'late' ? c.red : undefined} strong />
+            <Fact label="Parcelas pagas" value={`${s.paidCount} de ${installments.length}`} />
+          </View>
+          <ProgressBar value={s.progress} />
+          <Muted>
+            Emprestado em {formatDate(loan.start_date)}
+            {loan.people?.phone ? ` · WhatsApp ${loan.people.phone}` : ''}
+          </Muted>
+          {loan.notes ? (
+            <View style={{ gap: 4 }}>
+              <T variant="label">Observações</T>
+              <T variant="body">{loan.notes}</T>
+            </View>
+          ) : null}
+        </Card>
 
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-        <StatCard label="Total" value={formatBRL(loan.total_amount)} />
-        <StatCard label={isLent ? 'Recebido' : 'Pago'} value={formatBRL(paidTotal)} tone="success" />
-        <StatCard label="Saldo em aberto" value={formatBRL(outstanding)} tone={outstanding > 0 ? 'warning' : 'neutral'} />
+        <Card style={{ flexGrow: 2, flexBasis: 460, minWidth: 0 }}>
+          <SectionTitle>Parcelas</SectionTitle>
+          {installments.map((i) => {
+            const st = instStatus(i);
+            const open = remainingOf(i);
+            return (
+              <View
+                key={i.id}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: c.border, flexWrap: 'wrap' }}
+              >
+                <View style={{ width: 54 }}>
+                  <T style={[tabular, { fontSize: 14 }]}>
+                    {i.number}/{n}
+                  </T>
+                </View>
+                <View style={{ flex: 1, minWidth: 140, gap: 4 }}>
+                  <T style={[tabular, { fontSize: 14 }]}>{formatDate(i.due_date)}</T>
+                  <Pill label={st.label} tone={st.tone} />
+                </View>
+                <View style={{ alignItems: 'flex-end', minWidth: 110 }}>
+                  <T style={[tabular, { fontFamily: fonts.monoBold }]}>{formatBRL(i.amount)}</T>
+                  {i.status === 'partial' ? (
+                    <T variant="small" style={tabular}>
+                      falta {formatBRL(open)}
+                    </T>
+                  ) : null}
+                </View>
+                <View style={{ flexDirection: 'row', gap: 6 }}>
+                  {i.status !== 'paid' ? (
+                    <>
+                      <Button
+                        title="Receber"
+                        small
+                        onPress={() =>
+                          setReceive({ installmentId: i.id, personName: name, parcela: `${i.number}/${n}`, dueDate: i.due_date, remaining: open })
+                        }
+                      />
+                      <Button
+                        title="Cobrar"
+                        variant="whatsapp"
+                        small
+                        onPress={() =>
+                          setCharge({
+                            personId: loan.person_id,
+                            personName: name,
+                            phone: loan.people?.phone ?? null,
+                            loanId: loan.id,
+                            installmentId: i.id,
+                            amount: open,
+                            dueDate: i.due_date,
+                            parcela: `${i.number}/${n}`,
+                            restante: s.remaining,
+                          })
+                        }
+                      />
+                    </>
+                  ) : null}
+                  {i.status !== 'pending' ? (
+                    <Button title="Desfazer" variant="secondary" small onPress={() => undo(i)} loading={undoing === i.id} />
+                  ) : null}
+                </View>
+              </View>
+            );
+          })}
+        </Card>
       </View>
 
       <Card>
-        <SectionTitle>Parcelas</SectionTitle>
-        <ScheduleTable
-          showPaid
-          rows={installments.map((i) => {
-            const st = statusOf(i);
-            return {
-              key: i.id,
-              number: i.number,
-              dueDate: i.due_date,
-              amount: Number(i.amount),
-              interestPart: Number(i.interest_part),
-              principalPart: Number(i.principal_part),
-              paid: Number(i.paid_amount),
-              statusLabel: st.label,
-              statusColor: st.color,
-            };
-          })}
-        />
+        <Guarantees loanId={loan.id} />
       </Card>
 
-      <Card>
-        <SectionTitle>Pagamentos</SectionTitle>
-        {payments.length === 0 ? (
-          <Empty text="Nenhum pagamento registrado." />
-        ) : (
-          payments.map((p) => (
-            <ListItem
-              key={p.id}
-              title={`${formatBRL(p.amount)} em ${formatDate(p.paid_at)}`}
-              subtitle={[p.method ? METHOD_LABEL[p.method as Method] ?? p.method : null, p.notes].filter(Boolean).join(' · ') || undefined}
-              right={isOwner ? <Button title="Excluir" variant="danger" small onPress={() => deletePayment(p)} /> : undefined}
-            />
-          ))
-        )}
-      </Card>
-
-      {isOwner && (
-        <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
-          {loan.status !== 'cancelled' ? (
-            <Button title="Cancelar empréstimo" variant="danger" onPress={() => setCancelled(true)} />
+      {isOwner ? (
+        <Card>
+          <SectionTitle>Excluir empréstimo</SectionTitle>
+          {!confirmDelete ? (
+            <>
+              <Muted>Apaga o empréstimo, as parcelas, os recebimentos e os arquivos de garantia. Não dá para desfazer.</Muted>
+              <Button title="Excluir empréstimo" variant="danger" onPress={() => setConfirmDelete(true)} style={{ alignSelf: 'flex-start' }} />
+            </>
           ) : (
-            <Button title="Reativar empréstimo" variant="secondary" onPress={() => setCancelled(false)} />
+            <>
+              <Notice tone="danger" title="Tem certeza?">
+                O empréstimo de {name} ({formatBRL(loan.principal)}) e todas as garantias serão apagados definitivamente.
+              </Notice>
+              <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
+                <Button title="Sim, excluir definitivamente" variant="dangerSolid" onPress={remove} loading={deleting} />
+                <Button title="Cancelar" variant="secondary" onPress={() => setConfirmDelete(false)} disabled={deleting} />
+              </View>
+            </>
           )}
-          <Button title="Excluir empréstimo" variant="danger" onPress={deleteLoan} />
-        </View>
-      )}
+        </Card>
+      ) : null}
 
-      <PaymentModal
-        visible={payOpen}
-        onClose={() => setPayOpen(false)}
-        loanId={loan.id}
-        isLent={isLent}
-        suggested={nextOpen ? installmentOpen(nextOpen) : 0}
-        outstanding={outstanding}
-        onSaved={() => {
-          setPayOpen(false);
-          reload();
-        }}
-      />
+      <ReceiveModal target={receive} onClose={() => setReceive(null)} onSaved={reload} />
       <ChargeModal target={charge} onClose={() => setCharge(null)} />
     </Screen>
-  );
-}
-
-function PaymentModal({
-  visible,
-  onClose,
-  loanId,
-  isLent,
-  suggested,
-  outstanding,
-  onSaved,
-}: {
-  visible: boolean;
-  onClose: () => void;
-  loanId: string;
-  isLent: boolean;
-  suggested: number;
-  outstanding: number;
-  onSaved: () => void;
-}) {
-  const [amount, setAmount] = useState('');
-  const [date, setDate] = useState(formatDate(todayISO()));
-  const [method, setMethod] = useState<Method>('pix');
-  const [notes, setNotes] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [lastVisible, setLastVisible] = useState(false);
-
-  if (visible !== lastVisible) {
-    setLastVisible(visible);
-    if (visible) {
-      setAmount(numberToInput(suggested));
-      setDate(formatDate(todayISO()));
-      setNotes('');
-      setError(null);
-    }
-  }
-
-  const save = async () => {
-    setError(null);
-    const value = parseBRL(amount);
-    const iso = parseDateBR(date);
-    if (!(value > 0)) return setError('Informe um valor válido.');
-    if (value > outstanding + 0.009) return setError(`O valor é maior que o saldo em aberto (${formatBRL(outstanding)}).`);
-    if (!iso) return setError('Data inválida.');
-    setBusy(true);
-    const { error: err } = await supabase
-      .from('payments')
-      .insert({ loan_id: loanId, amount: Math.round(value * 100) / 100, paid_at: iso, method, notes: notes.trim() || null });
-    setBusy(false);
-    if (err) return setError(translateError(err));
-    onSaved();
-  };
-
-  return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: 'rgba(10,20,35,0.45)', justifyContent: 'center', padding: 16 }}>
-        <View style={{ backgroundColor: '#fff', borderRadius: 14, padding: 18, width: '100%', maxWidth: 520, alignSelf: 'center', maxHeight: '90%' }}>
-          <ScrollView contentContainerStyle={{ gap: 12 }} keyboardShouldPersistTaps="handled">
-            <Text style={{ fontSize: 19, fontWeight: '700', color: colors.text }}>
-              {isLent ? 'Registrar recebimento' : 'Registrar pagamento'}
-            </Text>
-            <Muted>
-              O valor é abatido das parcelas mais antigas primeiro. Pagamento parcial é permitido. Saldo em aberto: {formatBRL(outstanding)}.
-            </Muted>
-            <FormRow>
-              <MoneyField label="Valor (R$)" value={amount} onChange={setAmount} />
-              <DateField label="Data" value={date} onChange={setDate} />
-            </FormRow>
-            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-              <Button title="Valor da parcela" variant="secondary" small onPress={() => setAmount(numberToInput(suggested))} />
-              <Button title="Quitar tudo" variant="secondary" small onPress={() => setAmount(numberToInput(outstanding))} />
-            </View>
-            <Chips<Method>
-              label="Forma"
-              value={method}
-              onChange={setMethod}
-              options={(Object.keys(METHOD_LABEL) as Method[]).map((m) => ({ value: m, label: METHOD_LABEL[m] }))}
-            />
-            <Field label="Observação" value={notes} onChangeText={setNotes} />
-            <ErrorText>{error}</ErrorText>
-            <View style={{ flexDirection: 'row', gap: 10, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-              <Button title="Cancelar" variant="secondary" onPress={onClose} />
-              <Button title="Salvar" onPress={save} loading={busy} />
-            </View>
-          </ScrollView>
-        </View>
-      </View>
-    </Modal>
   );
 }

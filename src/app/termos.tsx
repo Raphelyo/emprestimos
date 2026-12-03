@@ -33,7 +33,7 @@ const SECTIONS = [
   {
     title: '6. Disponibilidade',
     body:
-      'O serviço depende de fornecedores de nuvem e pode ter interrupções. Recomenda-se exportar relatórios periodicamente (PDF/Excel).',
+      'O serviço depende de fornecedores de nuvem e pode ter interrupções. O fornecedor mantém cópias de segurança periódicas, mas não garante a recuperação de dados apagados pelo usuário.',
   },
   {
     title: '7. Contato',

@@ -23,7 +23,7 @@ import {
 import { clientState, fetchAdminClients, PLAN_OPTIONS, type AdminClient } from '@/lib/admin';
 import { useLoad } from '@/lib/data';
 import { addDaysISO, formatDate, formatDateTime, parseDateBR, todayISO } from '@/lib/format';
-import { addMonthsISO } from '@/lib/interest';
+import { addMonths as addMonthsISO } from '@/lib/loanMath';
 import { callFunction, supabase, translateError } from '@/lib/supabase';
 
 interface AuditRow {

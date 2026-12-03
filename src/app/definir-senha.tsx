@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 
-import { Button, Card, colors, ErrorText, Field, Loading, Muted, Notice } from '@/components/ui';
+import { Button, Card, useTheme, ErrorText, Field, Loading, Muted, Notice } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { supabase, translateError } from '@/lib/supabase';
 
@@ -12,6 +12,7 @@ import { supabase, translateError } from '@/lib/supabase';
  * - Também usada por quem quer trocar a senha (Ajustes → Trocar senha).
  */
 export default function DefinirSenha() {
+  const { c: colors } = useTheme();
   const { session, access, mustChangePassword, refresh, signOut } = useAuth();
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -40,7 +41,7 @@ export default function DefinirSenha() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.sidebar, justifyContent: 'center', padding: 16 }}>
       <Card style={{ maxWidth: 420, width: '100%', alignSelf: 'center' }}>
-        <Text style={{ fontSize: 22, fontWeight: '700', color: colors.text }}>
+        <Text style={{ fontSize: 22, fontFamily: 'Sora_700Bold', color: colors.text }}>
           {mustChangePassword || !session ? 'Defina sua nova senha' : 'Trocar senha'}
         </Text>
         {!session ? (

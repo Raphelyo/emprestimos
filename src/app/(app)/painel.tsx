@@ -3,122 +3,87 @@ import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 
 import { ChargeModal, chargeTargetFor, type ChargeTarget } from '@/components/ChargeModal';
-import {
-  Badge,
-  Button,
-  Card,
-  Empty,
-  ErrorText,
-  ListItem,
-  Loading,
-  Screen,
-  SectionTitle,
-  StatCard,
-  Title,
-} from '@/components/ui';
-import { fetchOpenInstallments, useLoad } from '@/lib/data';
-import { addDaysISO, formatBRL, formatDate, todayISO } from '@/lib/format';
-import { installmentOpen, type InstallmentWithLoan } from '@/lib/types';
+import { InstallmentRow } from '@/components/InstallmentRow';
+import { ReceiveModal, type ReceiveTarget } from '@/components/ReceiveModal';
+import { Button, Card, Empty, ErrorText, Loading, Screen, SectionTitle, StatCard, Title } from '@/components/ui';
+import { fetchDashboard, remainingByLoan, useLoad } from '@/lib/data';
+import { addDaysISO, formatBRL } from '@/lib/format';
+import { computeKpis, remainingOf } from '@/lib/loans';
+import type { InstallmentWithLoan } from '@/lib/types';
 
 export default function Painel() {
-  const { data, loading, error, reload } = useLoad(fetchOpenInstallments);
+  const { data, loading, error, reload } = useLoad(fetchDashboard);
   const [charge, setCharge] = useState<ChargeTarget | null>(null);
+  const [receive, setReceive] = useState<ReceiveTarget | null>(null);
 
-  const stats = useMemo(() => {
-    const today = todayISO();
-    const in30 = addDaysISO(today, 30);
-    const list = data ?? [];
-    const sum = (xs: InstallmentWithLoan[]) => xs.reduce((s, i) => s + installmentOpen(i), 0);
-    const lent = list.filter((i) => i.loans.direction === 'lent');
-    const borrowed = list.filter((i) => i.loans.direction === 'borrowed');
-    const late = lent.filter((i) => i.due_date < today);
-    const lateBorrowed = borrowed.filter((i) => i.due_date < today);
-    const upcoming = list.filter((i) => i.due_date >= today && i.due_date <= in30);
-    return { lent, borrowed, late, lateBorrowed, upcoming, sum, today };
+  const view = useMemo(() => {
+    if (!data) return null;
+    const { today, open } = data;
+    const kpis = computeKpis({ activeLoans: data.activeLoans, openInstallments: open, monthPayments: data.monthPayments, today });
+    const in7 = addDaysISO(today, 7);
+    return {
+      kpis,
+      today,
+      late: open.filter((i) => i.due_date < today),
+      upcoming: open.filter((i) => i.due_date >= today && i.due_date <= in7),
+      remaining: remainingByLoan(open),
+    };
   }, [data]);
+
+  const row = (i: InstallmentWithLoan) => (
+    <InstallmentRow
+      key={i.id}
+      inst={i}
+      today={view!.today}
+      onOpen={() => router.push(`/emprestimos/${i.loan_id}`)}
+      onReceive={() =>
+        setReceive({
+          installmentId: i.id,
+          personName: i.loans.people?.name ?? '',
+          parcela: `${i.number}/${i.loans.installments_count}`,
+          dueDate: i.due_date,
+          remaining: remainingOf(i),
+        })
+      }
+      onCharge={() => setCharge(chargeTargetFor(i, view!.remaining.get(i.loan_id)))}
+    />
+  );
 
   return (
     <Screen refreshing={loading} onRefresh={reload}>
-      <Title right={<Button title="+ Novo empréstimo" small onPress={() => router.push('/emprestimos/novo')} />}>Painel</Title>
+      <Title subtitle="Resumo da carteira" right={<Button title="Simular empréstimo" icon="+" small onPress={() => router.push('/simular')} />}>
+        Painel
+      </Title>
       <ErrorText>{error}</ErrorText>
-      {loading && !data ? (
-        <Loading />
+      {!view ? (
+        loading ? <Loading /> : null
       ) : (
         <>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-            <StatCard label="A receber" value={formatBRL(stats.sum(stats.lent))} tone="success" sub={`${stats.lent.length} parcela(s)`} />
-            <StatCard label="A pagar" value={formatBRL(stats.sum(stats.borrowed))} tone="info" sub={`${stats.borrowed.length} parcela(s)`} />
+            <StatCard label="A receber" value={formatBRL(view.kpis.toReceive)} tone="success" sub="restante de todas as parcelas" />
+            <StatCard label="Lucro previsto" value={formatBRL(view.kpis.expectedProfit)} tone="gold" sub="juros dos empréstimos ativos" />
+            <StatCard label="Recebido no mês" value={formatBRL(view.kpis.receivedThisMonth)} sub="pagamentos deste mês" />
             <StatCard
-              label="Atrasados (a receber)"
-              value={formatBRL(stats.sum(stats.late))}
-              tone={stats.late.length ? 'danger' : 'neutral'}
-              sub={`${stats.late.length} parcela(s)`}
-            />
-            <StatCard
-              label="Próx. 30 dias"
-              value={formatBRL(stats.sum(stats.upcoming))}
-              sub={`${stats.upcoming.length} vencimento(s)`}
+              label="Em atraso"
+              value={formatBRL(view.kpis.lateAmount)}
+              tone={view.kpis.lateCount ? 'danger' : 'neutral'}
+              sub={view.kpis.lateCount === 1 ? '1 parcela' : `${view.kpis.lateCount} parcelas`}
             />
           </View>
 
-          {stats.lateBorrowed.length > 0 && (
-            <Card>
-              <SectionTitle>Minhas contas atrasadas (a pagar)</SectionTitle>
-              {stats.lateBorrowed.slice(0, 10).map((i) => (
-                <ListItem
-                  key={i.id}
-                  title={i.loans.people?.name ?? '—'}
-                  subtitle={`Parcela ${i.number}/${i.loans.installments_count} · venceu em ${formatDate(i.due_date)}`}
-                  right={<Badge label={formatBRL(installmentOpen(i))} tone="danger" />}
-                  onPress={() => router.push(`/emprestimos/${i.loan_id}`)}
-                />
-              ))}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16, alignItems: 'flex-start' }}>
+            <Card style={{ flexGrow: 1, flexBasis: 420, minWidth: 0 }}>
+              <SectionTitle>Parcelas atrasadas</SectionTitle>
+              {view.late.length === 0 ? <Empty text="Nenhuma parcela atrasada." /> : view.late.slice(0, 50).map(row)}
             </Card>
-          )}
-
-          <Card>
-            <SectionTitle>Atrasados — a receber</SectionTitle>
-            {stats.late.length === 0 ? (
-              <Empty text="Nenhuma parcela atrasada. 🎉" />
-            ) : (
-              stats.late.slice(0, 30).map((i) => (
-                <ListItem
-                  key={i.id}
-                  title={i.loans.people?.name ?? '—'}
-                  subtitle={`Parcela ${i.number}/${i.loans.installments_count} · venceu em ${formatDate(i.due_date)} · ${formatBRL(installmentOpen(i))}`}
-                  onPress={() => router.push(`/emprestimos/${i.loan_id}`)}
-                  right={<Button title="Cobrar" variant="whatsapp" small onPress={() => setCharge(chargeTargetFor(i))} />}
-                />
-              ))
-            )}
-          </Card>
-
-          <Card>
-            <SectionTitle>Próximos vencimentos (30 dias)</SectionTitle>
-            {stats.upcoming.length === 0 ? (
-              <Empty text="Nenhum vencimento nos próximos 30 dias." />
-            ) : (
-              stats.upcoming.slice(0, 40).map((i) => {
-                const lent = i.loans.direction === 'lent';
-                return (
-                  <ListItem
-                    key={i.id}
-                    title={i.loans.people?.name ?? '—'}
-                    subtitle={`${formatDate(i.due_date)}${i.due_date === stats.today ? ' (hoje)' : ''} · parcela ${i.number}/${i.loans.installments_count}`}
-                    onPress={() => router.push(`/emprestimos/${i.loan_id}`)}
-                    right={
-                      <View style={{ alignItems: 'flex-end', gap: 6 }}>
-                        <Badge label={`${lent ? 'Receber' : 'Pagar'} ${formatBRL(installmentOpen(i))}`} tone={lent ? 'success' : 'info'} />
-                        {lent && <Button title="Cobrar" variant="whatsapp" small onPress={() => setCharge(chargeTargetFor(i))} />}
-                      </View>
-                    }
-                  />
-                );
-              })
-            )}
-          </Card>
+            <Card style={{ flexGrow: 1, flexBasis: 420, minWidth: 0 }}>
+              <SectionTitle>Vencem nos próximos 7 dias</SectionTitle>
+              {view.upcoming.length === 0 ? <Empty text="Nada vence nos próximos 7 dias." /> : view.upcoming.slice(0, 50).map(row)}
+            </Card>
+          </View>
         </>
       )}
+      <ReceiveModal target={receive} onClose={() => setReceive(null)} onSaved={reload} />
       <ChargeModal target={charge} onClose={() => setCharge(null)} />
     </Screen>
   );

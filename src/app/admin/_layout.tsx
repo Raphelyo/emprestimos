@@ -1,18 +1,12 @@
 import { Redirect, Slot } from 'expo-router';
 import { View } from 'react-native';
 
-import { Shell, type NavItem } from '@/components/Shell';
+import { Shell } from '@/components/Shell';
 import { Loading } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 
-const ITEMS: NavItem[] = [
-  { href: '/admin', label: 'Clientes', icon: '☰', exact: true },
-  { href: '/admin/novo', label: 'Novo cliente', icon: '+' },
-  { href: '/definir-senha', label: 'Trocar senha', icon: '⚿' },
-];
-
 export default function AdminLayout() {
-  const { access } = useAuth();
+  const { access, isSuperAdmin } = useAuth();
   if (access === 'loading') {
     return (
       <View style={{ flex: 1, justifyContent: 'center' }}>
@@ -21,9 +15,9 @@ export default function AdminLayout() {
     );
   }
   if (access === 'signed_out') return <Redirect href="/login" />;
-  if (access !== 'super_admin') return <Redirect href="/" />;
+  if (!isSuperAdmin) return <Redirect href="/" />;
   return (
-    <Shell items={ITEMS} subtitle="Painel do administrador">
+    <Shell>
       <Slot />
     </Shell>
   );

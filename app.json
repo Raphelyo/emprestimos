@@ -6,11 +6,11 @@
     "orientation": "default",
     "icon": "./assets/icon.png",
     "scheme": "emprestimos",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#122033"
+      "backgroundColor": "#10211b"
     },
     "ios": {
       "supportsTablet": true,
@@ -19,7 +19,7 @@
     "android": {
       "package": "com.seunome.emprestimos",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#10211b",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -35,11 +35,12 @@
     },
     "plugins": [
       "expo-router",
-      "expo-sharing",
+      "expo-font",
       [
-        "expo-notifications",
+        "expo-image-picker",
         {
-          "color": "#1F5FBF"
+          "photosPermission": "O app usa suas fotos para anexar garantias aos empréstimos.",
+          "cameraPermission": "O app usa a câmera para fotografar garantias dos empréstimos."
         }
       ]
     ]

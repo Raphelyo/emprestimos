@@ -1,18 +1,9 @@
 import { Redirect, Slot } from 'expo-router';
 import { View } from 'react-native';
 
-import { Shell, type NavItem } from '@/components/Shell';
+import { Shell } from '@/components/Shell';
 import { Loading } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
-
-const ITEMS: NavItem[] = [
-  { href: '/painel', label: 'Painel', icon: '◧' },
-  { href: '/pessoas', label: 'Pessoas', icon: '☺' },
-  { href: '/emprestimos', label: 'Empréstimos', icon: '$' },
-  { href: '/relatorios', label: 'Relatórios', icon: '▤' },
-  { href: '/lembretes', label: 'Lembretes', icon: '⏰', mobile: false },
-  { href: '/configuracoes', label: 'Ajustes', icon: '⚙' },
-];
 
 export default function AppLayout() {
   const { access } = useAuth();
@@ -28,7 +19,7 @@ export default function AppLayout() {
   if (access === 'blocked') return <Redirect href="/bloqueado" />;
 
   return (
-    <Shell items={ITEMS}>
+    <Shell>
       <Slot />
     </Shell>
   );
