@@ -45,6 +45,7 @@ Sistema para quem **empresta dinheiro** a pessoas físicas controlar empréstimo
 - **Empréstimos:** filtros *Ativos / Atrasados / Quitados / Todos* e busca. Cada linha mostra situação (*Em dia*, *N atrasadas*, *Quitado*), garantias, resumo e barra de progresso. No detalhe: resumo, observações, parcelas com **Receber** (valor parcial e data; nunca mais que o restante), **Desfazer** e **Cobrar**, **Garantias** e **Excluir** (com confirmação em duas etapas).
 - **Garantias:** fotos (JPG, PNG, WEBP) e PDFs de até 20 MB, com descrição. Ficam num armazenamento **privado** — só a empresa dona do empréstimo consegue ver. No celular dá para usar a câmera.
 - **Cobranças:** regras (lembrete X dias antes, no dia do vencimento, e em atraso a cada Y dias), duas mensagens editáveis (lembrete e atraso) com as variáveis `{nome}` `{parcela}` `{valor}` `{vencimento}` `{restante}` e prévia, **fila de hoje e dos próximos 6 dias**, botão **Enviar** (abre o WhatsApp com a mensagem pronta) e **Histórico de envios**.
+- **Exportar meus dados** (Ajustes, só o dono): **planilha Excel completa** (resumo, empréstimos, parcelas, recebimentos, clientes, garantias) e **relatório em PDF** por período (este mês, mês passado, este ano, tudo).
 
 **Painel do Administrador (você), menu "Clientes":**
 - Lista de clientes com situação (ativo, bloqueado, expirado, vencendo), plano, validade e último acesso; busca e filtros.
@@ -205,25 +206,28 @@ O GitHub roda dois "robôs" grátis (GitHub Actions):
 | Robô | Quando roda | O que faz |
 |---|---|---|
 | **Manter Supabase ativo** (`keepalive.yml`) | A cada 3 dias | Faz uma leitura minúscula no banco, para o Supabase **não pausar** o projeto gratuito por inatividade (ele pausa após 7 dias sem uso). |
-| **Backup do banco** (`backup.yml`) | Todo domingo de madrugada | Copia o banco inteiro dos seus clientes para um arquivo compactado e guarda no GitHub por **90 dias**. O backup **nunca** é salvo dentro do código. |
+| **Backup do banco** (`backup.yml`) | Todo dia de madrugada (banco) e todo domingo (arquivos de garantias) | Copia o banco inteiro (guardado por **30 dias**) e, aos domingos, as fotos e PDFs de garantias (guardados por **14 dias**). O backup **nunca** é salvo dentro do código. |
 
-**1. Deixe o repositório PRIVADO** (GitHub → **Settings** → **General** → lá embaixo, *Danger Zone* → **Change visibility** → *Private*). Quem tem acesso ao repositório consegue baixar os backups.
+**1. Deixe o repositório PRIVADO** (GitHub → **Settings** → **General** → lá embaixo, *Danger Zone* → **Change visibility** → *Private*). Quem tem acesso ao repositório consegue baixar os backups. Com o repositório público, o robô **se recusa a rodar** sem a senha de criptografia (`BACKUP_PASSPHRASE`).
 
 **2. Cadastre os segredos:** GitHub → repositório → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**:
 
 | Nome do segredo | Valor |
 |---|---|
-| `SUPABASE_URL` | Project URL do Supabase (ex.: `https://abcdxyz.supabase.co`) |
-| `SUPABASE_ANON_KEY` | chave anon/publishable |
+| `SUPABASE_URL` | Project URL do Supabase (ex.: `https://abcdxyz.supabase.co`) — usado pelo robô "Manter ativo" |
+| `SUPABASE_ANON_KEY` | chave anon/publishable — usada pelo robô "Manter ativo" |
 | `SUPABASE_DB_URL` | Supabase → botão **Connect** (no topo) → **Session pooler** → copie a *connection string* (começa com `postgresql://postgres.`…`pooler.supabase.com:5432/postgres`) e **troque `[YOUR-PASSWORD]` pela senha do banco**. |
-| `BACKUP_PASSPHRASE` *(opcional, recomendado)* | Uma senha longa inventada por você. Se existir, o backup é **criptografado**. **Guarde-a** — sem ela o backup não abre. |
+| `BACKUP_PASSPHRASE` *(recomendado; obrigatório se o repositório for público)* | Uma senha longa inventada por você. O backup é **criptografado** com ela. **Guarde-a** — sem ela o backup não abre. |
+| `SUPABASE_SECRET_KEY` *(para copiar as garantias)* | Supabase → **Project Settings** → **API Keys** → **Secret keys** → copie a chave `sb_secret_...`. Sem ela, só o banco é copiado (as fotos e PDFs, não). |
 
-**3. Teste agora:** GitHub → aba **Actions** → **Manter Supabase ativo** → **Run workflow**. Depois **Backup do banco** → **Run workflow**. Os dois devem ficar **verdes** ✅.
+**3. Teste agora:** GitHub → aba **Actions** → **Manter Supabase ativo** → **Run workflow**. Depois **Backup do banco** → **Run workflow** (deixe marcado "Copiar também os arquivos de garantias agora"). Os dois devem ficar **verdes** ✅.
 
-**Baixar um backup:** Actions → **Backup do banco** → clique numa execução → no fim da página, em **Artifacts**, baixe `backup-N`. Dentro há:
-- `emprestimos_public_DATA.sql.gz` — empresas, pessoas, empréstimos, parcelas, pagamentos, cobranças;
-- `emprestimos_auth_DATA.sql.gz` — usuários do login.
-(Com `BACKUP_PASSPHRASE`, os arquivos terminam em `.gpg`.) São arquivos SQL padrão do PostgreSQL; **restaurar exige ajuda de um técnico**.
+**Baixar um backup:** Actions → **Backup do banco** → clique numa execução → no fim da página, em **Artifacts**:
+- `banco-N` — `emprestimos_public_DATA.sql.gz` (empresas, clientes, empréstimos, parcelas, pagamentos, cobranças, garantias), `emprestimos_auth_DATA.sql.gz` (usuários do login) e a lista de arquivos guardados;
+- `garantias-N` (aos domingos) — `garantias_DATA.tar.gz` com todas as fotos e PDFs, nas pastas `empresa/empréstimo/arquivo`.
+(Com `BACKUP_PASSPHRASE`, os arquivos terminam em `.gpg`.) São arquivos padrão do PostgreSQL e do Linux; **restaurar exige ajuda de um técnico**.
+
+**Cópia que o próprio cliente guarda:** em **Ajustes → Exportar meus dados**, o dono da empresa baixa uma **planilha Excel com tudo** (resumo, empréstimos, parcelas, recebimentos, clientes e lista de garantias) e gera um **relatório em PDF** do mês, do mês passado, do ano ou de todo o período. Recomende ao cliente baixar a planilha uma vez por mês.
 
 > Se um robô falhar, o GitHub envia um e-mail. Verifique se o projeto do Supabase não foi pausado (no painel do Supabase aparece **Restore project**) e rode o robô de novo.
 > Em repositório privado o GitHub dá uma cota mensal grátis de minutos de Actions; estes robôs usam só alguns minutos por mês.
@@ -279,6 +283,8 @@ No Android, pelo Chrome, também dá para instalar o site: menu **⋮** → **In
 
 **Trocar a própria senha** → **Ajustes → Trocar senha**.
 
+**Exportar os dados (planilha e PDF)** → o dono da empresa, em **Ajustes → Exportar meus dados**: *Baixar planilha completa (Excel)* ou escolha o período e *Gerar relatório (PDF)*. No computador, o relatório abre a janela de impressão: escolha **Salvar como PDF**. No celular, abre o menu de compartilhar (WhatsApp, e-mail, Drive, Arquivos).
+
 **Renovar:** abra o cliente → *+1 mês* (ou outro) → *Salvar*.
 **Bloquear por falta de pagamento:** abra o cliente → *Bloquear acesso*. Os dados **não são apagados**; ao desbloquear, tudo volta.
 **Vencimento automático:** quando a data de validade passa, o acesso é bloqueado sozinho.
@@ -320,14 +326,14 @@ Valores aproximados na data deste texto — confira sempre nas páginas de preç
 |---|---|---|
 | **Supabase Free** | **500 MB** de banco de dados (texto ocupa pouco: dá para muitos clientes, mas acompanhe em *Project Settings → Usage*). | — |
 | | O projeto é **pausado após 7 dias sem uso**. | Robô "Manter Supabase ativo" a cada 3 dias. |
-| | **Sem backup oficial** (se algo for apagado, o Supabase não recupera). | Robô "Backup do banco" semanal, 90 dias. |
+| | **Sem backup oficial** (se algo for apagado, o Supabase não recupera). | Robô "Backup do banco": banco todo dia (30 dias) e garantias todo domingo (14 dias); planilha exportada pelo cliente. |
 | | **Sem suporte** (só fórum/comunidade). Sem garantia de disponibilidade. | — |
 | | E-mail embutido limitado a poucos por hora. | Não usamos e-mail: senha temporária via WhatsApp. |
 | **Cloudflare Pages** | Limite mensal de builds (deploys); tráfego do site é ilimitado. Uso comercial permitido. | — |
 | **GitHub Actions** | Repositório privado: cota mensal de minutos e de espaço para artifacts. | Robôs leves; backups compactados. |
 | **Expo (EAS) Free** | Fila de espera e cota mensal de builds. | Só geramos APK quando houver nova versão. |
 
-**Riscos que você assume no plano grátis:** o sistema pode ficar fora do ar sem aviso; se o robô falhar e o projeto pausar, os clientes ficam sem acesso até você clicar em **Restore** no Supabase; o backup semanal pode perder até 7 dias de dados; restaurar backup exige ajuda técnica. Deixe isso claro no contrato com seus clientes.
+**Riscos que você assume no plano grátis:** o sistema pode ficar fora do ar sem aviso; se o robô falhar e o projeto pausar, os clientes ficam sem acesso até você clicar em **Restore** no Supabase; o backup diário pode perder até 1 dia de dados (e as garantias, até 7 dias); restaurar backup exige ajuda técnica. Deixe isso claro no contrato com seus clientes.
 
 **Quando houver receita, contrate nesta ordem:**
 1. **Supabase Pro** — sem pausa por inatividade, **backups diários automáticos**, mais espaço (8 GB) e suporte por e-mail. É o upgrade mais importante. (Pode desligar o robô "Manter Supabase ativo" depois.)

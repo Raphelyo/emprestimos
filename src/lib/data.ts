@@ -5,7 +5,8 @@ import { todayISO } from './format';
 import { DEFAULT_RULES, monthRange, type ChargeRules, type InstallmentLite } from './loans';
 import { installmentRowsForDb, loanFieldsFromSimulation, type Simulation } from './loanMath';
 import { supabase, translateError } from './supabase';
-import type { ChargeKind, Installment, InstallmentWithLoan, Loan, MessageLog } from './types';
+import type { ExportData } from './report';
+import type { ChargeKind, Installment, InstallmentWithLoan, Loan, MessageLog, Payment, Person } from './types';
 import { DEFAULT_OVERDUE_TEMPLATE, DEFAULT_REMINDER_TEMPLATE, normalizeBRPhone } from './whatsapp';
 
 /** Carrega dados ao abrir a tela (e ao voltar para ela). */
@@ -228,4 +229,38 @@ export async function logWhatsappMessage(entry: {
 }) {
   const { error } = await supabase.from('message_log').insert({ ...entry, channel: 'whatsapp_link', status: 'opened' });
   if (error) throw new Error(error.message);
+}
+
+// ---------------------------------------------------------------------------
+// Exportação (planilha / PDF)
+// ---------------------------------------------------------------------------
+
+/** Lê uma tabela inteira em páginas (o Supabase devolve no máximo 1.000 linhas por consulta). */
+async function fetchAllRows<T>(table: string, select: string, orderBy: string): Promise<T[]> {
+  const PAGE = 1000;
+  const out: T[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const res = await supabase
+      .from(table)
+      .select(select)
+      .order(orderBy, { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, from + PAGE - 1);
+    const rows = (check(res) ?? []) as unknown as T[];
+    out.push(...rows);
+    if (rows.length < PAGE) break;
+  }
+  return out;
+}
+
+/** Todos os dados da empresa para exportar. */
+export async function fetchExportData(orgName: string): Promise<ExportData> {
+  const [people, loans, installments, payments, guarantees] = await Promise.all([
+    fetchAllRows<Person>('people', 'id, name, document, phone, email, address, notes, created_at', 'created_at'),
+    fetchAllRows<Loan>('loans', '*', 'created_at'),
+    fetchAllRows<Installment>('installments', '*', 'due_date'),
+    fetchAllRows<Payment>('payments', '*', 'paid_at'),
+    fetchAllRows<ExportData['guarantees'][number]>('guarantees', 'id, loan_id, name, description, mime, size, created_at', 'created_at'),
+  ]);
+  return { orgName, people, loans, installments, payments, guarantees };
 }
