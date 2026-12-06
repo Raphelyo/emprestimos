@@ -185,7 +185,9 @@ O cadastro de clientes pelo seu painel continua funcionando (ele usa uma funçã
 7. Copie o endereço do site e coloque em **Site URL** no Supabase (Passo 4, item 3).
 
 O que já vem pronto no código (você não precisa fazer nada):
-- `public/_redirects` — qualquer endereço do app (ex.: `/painel`) abre corretamente, mesmo atualizando a página.
+- `wrangler.jsonc` — qualquer endereço do app (ex.: `/painel`) abre corretamente, mesmo atualizando a página (no Pages isso já é automático).
+
+> **Criou como Worker em vez de Pages?** Também funciona: em *Settings → Build*, use Build command `npx expo export --platform web`, Deploy command `npx wrangler deploy` e cadastre as variáveis em **Build variables**. O nome do Worker deve ser `emprestimos` (igual ao `wrangler.jsonc`).
 - `public/_headers` — cabeçalhos de segurança.
 - `public/manifest.webmanifest`, `public/sw.js` e ícones — o site vira um **app instalável (PWA)**.
 
@@ -368,7 +370,7 @@ O sistema guarda **dados pessoais** (nomes, telefones, CPF, valores devidos). Pe
 
 ## 15. Para desenvolvedores
 
-Stack: Expo SDK 58 + TypeScript + expo-router (Android, iOS e web), Supabase (Postgres, Auth, RLS, Storage, Edge Functions), Cloudflare Pages (web estático, `output: single` + `_redirects` SPA), PWA (manifest + service worker), Expo EAS (APK via perfil `preview`), GitHub Actions (CI, keepalive, backup). Fontes: Sora (títulos), Inter (texto), JetBrains Mono (números) via `@expo-google-fonts`.
+Stack: Expo SDK 58 + TypeScript + expo-router (Android, iOS e web), Supabase (Postgres, Auth, RLS, Storage, Edge Functions), Cloudflare Pages (web estático, `output: single`; Worker com assets em modo SPA via `wrangler.jsonc`), PWA (manifest + service worker), Expo EAS (APK via perfil `preview`), GitHub Actions (CI, keepalive, backup). Fontes: Sora (títulos), Inter (texto), JetBrains Mono (números) via `@expo-google-fonts`.
 
 ```
 src/app/              telas (expo-router)
@@ -378,7 +380,7 @@ src/app/              telas (expo-router)
 src/components/       ui (tema), Shell (menu lateral/inferior), Guarantees, ReceiveModal, ChargeModal, Icon (SVG)
 src/lib/              loanMath (simulação), loans (situação, painel, fila de cobranças), data (Supabase),
                       guarantees (Storage), theme (claro/escuro), whatsapp, format, auth
-public/               index.html (metas PWA/iOS), manifest, sw.js, ícones, _redirects, _headers
+public/               index.html (metas PWA/iOS), manifest, sw.js, ícones, _headers
 supabase/migrations   SQL em ordem (nunca edite uma migration já publicada: crie outra)
 supabase/setup_completo.sql   GERADO: npm run setup-sql (o CI confere se está atualizado)
 supabase/functions    Edge Functions (Deno): admin-create-client, invite-member, reset-user-password,
