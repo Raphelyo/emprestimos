@@ -43,6 +43,11 @@
           "cameraPermission": "O app usa a câmera para fotografar garantias dos empréstimos."
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "a2168535-d599-412e-844b-cc5fe46117a0"
+      }
+    }
   }
 }
