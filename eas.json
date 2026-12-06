@@ -14,11 +14,21 @@
       "environment": "preview",
       "android": {
         "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://ygndzrendnhkmqeimrlv.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_LhSqtEvSrjAowJIY2HOIcg_IdvR68Ke",
+        "EXPO_PUBLIC_SITE_URL": "https://emprestimos.raphelyo.workers.dev"
       }
     },
     "production": {
       "autoIncrement": true,
-      "environment": "production"
+      "environment": "production",
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://ygndzrendnhkmqeimrlv.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_LhSqtEvSrjAowJIY2HOIcg_IdvR68Ke",
+        "EXPO_PUBLIC_SITE_URL": "https://emprestimos.raphelyo.workers.dev"
+      }
     }
   },
   "submit": {
