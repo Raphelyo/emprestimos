@@ -1,0 +1,80 @@
+# Backup semanal do banco de dados (o plano gratuito do Supabase NÃO tem backup).
+# Gera um arquivo .sql.gz e guarda como "artifact" do GitHub por 90 dias.
+# O backup NUNCA é salvo dentro do repositório.
+#
+# Segredos (GitHub > Settings > Secrets and variables > Actions):
+#   SUPABASE_DB_URL     obrigatório. Supabase > botão "Connect" > "Session pooler" >
+#                       copie a "connection string" e troque [YOUR-PASSWORD] pela senha do banco.
+#   BACKUP_PASSPHRASE   opcional (recomendado). Se existir, o arquivo é criptografado
+#                       (.sql.gz.gpg) com esta senha. Guarde-a num lugar seguro.
+#
+# IMPORTANTE: mantenha o repositório PRIVADO — quem tem acesso ao repositório
+# pode baixar os artifacts.
+#
+# Baixar: GitHub > Actions > "Backup do banco" > clique numa execução > "Artifacts".
+name: Backup do banco
+
+on:
+  schedule:
+    - cron: '43 6 * * 0' # todo domingo, 03:43 em Brasília
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+    steps:
+      - name: Conferir segredo
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "::error::Cadastre o segredo SUPABASE_DB_URL no GitHub (veja o README)."
+            exit 1
+          fi
+
+      - name: Instalar pg_dump (PostgreSQL 17)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common gnupg
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq postgresql-client-17
+          /usr/lib/postgresql/17/bin/pg_dump --version
+
+      - name: Gerar backup
+        run: |
+          set -euo pipefail
+          PG_DUMP=/usr/lib/postgresql/17/bin/pg_dump
+          STAMP=$(date -u +%Y-%m-%d_%H%M)
+          mkdir -p backup
+          # 1) Dados do sistema (schema public: empresas, pessoas, empréstimos, pagamentos...)
+          $PG_DUMP "$SUPABASE_DB_URL" --schema=public --no-owner --no-privileges \
+            | gzip -9 > "backup/emprestimos_public_${STAMP}.sql.gz"
+          # 2) Usuários do login (auth.users / auth.identities) — somente dados
+          if ! $PG_DUMP "$SUPABASE_DB_URL" --data-only --table=auth.users --table=auth.identities --no-owner --no-privileges \
+            | gzip -9 > "backup/emprestimos_auth_${STAMP}.sql.gz"; then
+            echo "::warning::Não foi possível copiar os usuários (auth). O backup dos dados (public) foi gerado."
+            rm -f "backup/emprestimos_auth_${STAMP}.sql.gz"
+          fi
+          # Criptografia opcional
+          if [ -n "${BACKUP_PASSPHRASE:-}" ]; then
+            for f in backup/*.sql.gz; do
+              gpg --batch --yes --pinentry-mode loopback --passphrase "$BACKUP_PASSPHRASE" \
+                --symmetric --cipher-algo AES256 -o "$f.gpg" "$f"
+              rm -f "$f"
+            done
+          fi
+          ls -lh backup
+
+      - name: Guardar backup (90 dias)
+        uses: actions/upload-artifact@v4
+        with:
+          name: backup-${{ github.run_number }}
+          path: backup/
+          retention-days: 90
+          if-no-files-found: error
+          compression-level: 0

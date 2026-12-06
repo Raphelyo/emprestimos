@@ -1,0 +1,16 @@
+# Configuração mínima usada pela Supabase CLI (GitHub Action "Publicar no Supabase").
+project_id = "emprestimos"
+
+[functions.admin-create-client]
+verify_jwt = true
+
+[functions.invite-member]
+verify_jwt = true
+
+[functions.reset-user-password]
+verify_jwt = true
+
+# WhatsApp automático (pago) — desligado; não é publicada pelo workflow.
+# Chamada pelo agendador (pg_cron) com o cabeçalho x-cron-secret, sem login de usuário.
+[functions.send-due-reminders]
+verify_jwt = false
