@@ -4,6 +4,7 @@ import { View } from 'react-native';
 
 import { ChargeModal, type ChargeTarget } from '@/components/ChargeModal';
 import { Guarantees } from '@/components/Guarantees';
+import { EditInfoModal, PayoffModal, RenegotiateModal } from '@/components/LoanEditModals';
 import { ReceiveModal, type ReceiveTarget } from '@/components/ReceiveModal';
 import {
   Button,
@@ -27,10 +28,17 @@ import {
 } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { deleteLoan, fetchLoanDetail, undoInstallment, useLoad } from '@/lib/data';
-import { formatBRL, formatDate, todayISO } from '@/lib/format';
+import { formatBRL, formatDate, formatDateTime, todayISO } from '@/lib/format';
 import { describeLoan, remainingOf, statusPill, summarizeLoan } from '@/lib/loans';
 import { translateError } from '@/lib/supabase';
-import type { Installment } from '@/lib/types';
+import type { Installment, LoanEventKind } from '@/lib/types';
+
+const EVENT_LABEL: Record<LoanEventKind, string> = {
+  edit: 'Dados',
+  renegotiate: 'Renegociação',
+  topup: 'Aumento',
+  payoff: 'Quitação',
+};
 
 export default function EmprestimoDetalhe() {
   const { c } = useTheme();
@@ -42,6 +50,7 @@ export default function EmprestimoDetalhe() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [undoing, setUndoing] = useState<string | null>(null);
+  const [editing, setEditing] = useState<null | 'info' | 'renegotiate' | 'topup' | 'payoff'>(null);
 
   if (loading && !data) return <Loading />;
   if (!data)
@@ -52,7 +61,7 @@ export default function EmprestimoDetalhe() {
       </Screen>
     );
 
-  const { loan, installments } = data;
+  const { loan, installments, events } = data;
   const today = todayISO();
   const s = summarizeLoan(loan, installments, today);
   const pill = statusPill(s);
@@ -192,6 +201,39 @@ export default function EmprestimoDetalhe() {
       </View>
 
       <Card>
+        <SectionTitle>Alterar empréstimo</SectionTitle>
+        <Muted>
+          {isOwner
+            ? 'Corrija dados, renegocie o saldo em novas parcelas, empreste mais para o mesmo cliente ou registre a quitação antecipada. O que já foi pago fica no histórico.'
+            : 'Corrija nome, WhatsApp, data ou observações. Renegociar, aumentar valor e quitar antecipado são feitos pelo dono da empresa.'}
+        </Muted>
+        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+          <Button title="Editar dados" variant="secondary" onPress={() => setEditing('info')} />
+          {isOwner && loan.status !== 'cancelled' ? (
+            <>
+              {s.remaining > 0 ? <Button title="Renegociar / refinanciar" variant="secondary" onPress={() => setEditing('renegotiate')} /> : null}
+              <Button title="Aumentar valor" variant="secondary" onPress={() => setEditing('topup')} />
+              {s.remaining > 0 ? <Button title="Quitar antecipado" variant="secondary" onPress={() => setEditing('payoff')} /> : null}
+            </>
+          ) : null}
+        </View>
+        {events.length ? (
+          <View style={{ gap: 2, marginTop: 4 }}>
+            <T variant="label">Histórico de alterações</T>
+            {events.map((e) => (
+              <View key={e.id} style={{ paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: c.border, gap: 4 }}>
+                <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <Pill label={EVENT_LABEL[e.kind] ?? e.kind} tone={e.kind === 'payoff' ? 'success' : e.kind === 'edit' ? 'neutral' : 'gold'} />
+                  <T variant="small">{formatDateTime(e.created_at)}</T>
+                </View>
+                <T variant="body">{e.summary}</T>
+              </View>
+            ))}
+          </View>
+        ) : null}
+      </Card>
+
+      <Card>
         <Guarantees loanId={loan.id} />
       </Card>
 
@@ -217,6 +259,16 @@ export default function EmprestimoDetalhe() {
         </Card>
       ) : null}
 
+      <EditInfoModal visible={editing === 'info'} loan={loan} onClose={() => setEditing(null)} onSaved={reload} />
+      <RenegotiateModal
+        visible={editing === 'renegotiate' || editing === 'topup'}
+        topUp={editing === 'topup'}
+        loan={loan}
+        installments={installments}
+        onClose={() => setEditing(null)}
+        onSaved={reload}
+      />
+      <PayoffModal visible={editing === 'payoff'} loan={loan} installments={installments} onClose={() => setEditing(null)} onSaved={reload} />
       <ReceiveModal target={receive} onClose={() => setReceive(null)} onSaved={reload} />
       <ChargeModal target={charge} onClose={() => setCharge(null)} />
     </Screen>

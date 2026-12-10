@@ -45,6 +45,7 @@ Sistema para quem **empresta dinheiro** a pessoas físicas controlar empréstimo
 - **Empréstimos:** filtros *Ativos / Atrasados / Quitados / Todos* e busca. Cada linha mostra situação (*Em dia*, *N atrasadas*, *Quitado*), garantias, resumo e barra de progresso. No detalhe: resumo, observações, parcelas com **Receber** (valor parcial e data; nunca mais que o restante), **Desfazer** e **Cobrar**, **Garantias** e **Excluir** (com confirmação em duas etapas).
 - **Garantias:** fotos (JPG, PNG, WEBP) e PDFs de até 20 MB, com descrição. Ficam num armazenamento **privado** — só a empresa dona do empréstimo consegue ver. No celular dá para usar a câmera.
 - **Cobranças:** regras (lembrete X dias antes, no dia do vencimento, e em atraso a cada Y dias), duas mensagens editáveis (lembrete e atraso) com as variáveis `{nome}` `{parcela}` `{valor}` `{vencimento}` `{restante}` e prévia, **fila de hoje e dos próximos 6 dias**, botão **Enviar** (abre o WhatsApp com a mensagem pronta) e **Histórico de envios**.
+- **Alterar empréstimo** (na tela do empréstimo): editar dados (nome, WhatsApp, data, observações); **renegociar/refinanciar** o saldo em novas parcelas (mudando quantidade, datas, juros ou o total); **aumentar o valor** emprestado; **quitar antecipado** com ou sem desconto. O que já foi pago fica guardado e cada alteração aparece no **histórico**. Renegociar, aumentar e quitar: só o dono.
 - **Exportar meus dados** (Ajustes, só o dono): **planilha Excel completa** (resumo, empréstimos, parcelas, recebimentos, clientes, garantias) e **relatório em PDF** por período (este mês, mês passado, este ano, tudo).
 
 **Painel do Administrador (você), menu "Clientes":**
@@ -282,6 +283,8 @@ No Android, pelo Chrome, também dá para instalar o site: menu **⋮** → **In
 **Funcionários do cliente** → o dono da empresa, em **Ajustes → Equipe**, cadastra o funcionário (gera senha temporária) e pode gerar **Nova senha** ou bloquear.
 
 **Trocar a própria senha** → **Ajustes → Trocar senha**.
+
+**Renegociar, emprestar mais ou quitar antes** → abra o empréstimo e use o quadro **Alterar empréstimo**. O sistema mostra as novas parcelas antes de confirmar.
 
 **Exportar os dados (planilha e PDF)** → o dono da empresa, em **Ajustes → Exportar meus dados**: *Baixar planilha completa (Excel)* ou escolha o período e *Gerar relatório (PDF)*. No computador, o relatório abre a janela de impressão: escolha **Salvar como PDF**. No celular, abre o menu de compartilhar (WhatsApp, e-mail, Drive, Arquivos).
 

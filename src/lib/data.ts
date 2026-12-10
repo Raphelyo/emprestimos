@@ -6,7 +6,7 @@ import { DEFAULT_RULES, monthRange, type ChargeRules, type InstallmentLite } fro
 import { installmentRowsForDb, loanFieldsFromSimulation, type Simulation } from './loanMath';
 import { supabase, translateError } from './supabase';
 import type { ExportData } from './report';
-import type { ChargeKind, Installment, InstallmentWithLoan, Loan, MessageLog, Payment, Person } from './types';
+import type { ChargeKind, Installment, InstallmentWithLoan, Loan, LoanEvent, MessageLog, Payment, Person } from './types';
 import { DEFAULT_OVERDUE_TEMPLATE, DEFAULT_REMINDER_TEMPLATE, normalizeBRPhone } from './whatsapp';
 
 /** Carrega dados ao abrir a tela (e ao voltar para ela). */
@@ -106,11 +106,12 @@ export async function fetchLoansWithInstallments(): Promise<LoanWithInstallments
 }
 
 export async function fetchLoanDetail(id: string) {
-  const [l, i] = await Promise.all([
+  const [l, i, events] = await Promise.all([
     supabase.from('loans').select('*, people(id, name, phone)').eq('id', id).single(),
     supabase.from('installments').select('*').eq('loan_id', id).order('number'),
+    fetchLoanEvents(id),
   ]);
-  return { loan: check(l) as Loan, installments: (check(i) ?? []) as Installment[] };
+  return { loan: check(l) as Loan, installments: (check(i) ?? []) as Installment[], events };
 }
 
 /** Cria (ou reaproveita, pelo nome) o cliente e grava o empréstimo com as parcelas. */
@@ -148,6 +149,56 @@ export async function receiveInstallment(installmentId: string, amount: number, 
 export async function undoInstallment(installmentId: string) {
   const { error } = await supabase.rpc('undo_installment', { p_installment_id: installmentId });
   if (error) throw new Error(error.message);
+}
+
+/** Corrige nome/WhatsApp do cliente, observações e data do empréstimo. */
+export async function updateLoanInfo(
+  loanId: string,
+  info: { name: string; phone: string; notes: string; startDate: string },
+) {
+  const { error } = await supabase.rpc('update_loan_info', {
+    p_loan_id: loanId,
+    p_name: info.name,
+    p_phone: info.phone,
+    p_notes: info.notes,
+    p_start_date: info.startDate,
+  });
+  if (error) throw new Error(error.message);
+}
+
+/** Troca as parcelas em aberto pelas da nova simulação (extra = dinheiro novo emprestado). */
+export async function renegotiateLoan(loanId: string, sim: Simulation, extra: number, summary: string) {
+  const { error } = await supabase.rpc('renegotiate_loan', {
+    p_loan_id: loanId,
+    p_loan: loanFieldsFromSimulation(sim),
+    p_installments: installmentRowsForDb(sim),
+    p_extra: Math.round(extra * 100) / 100,
+    p_summary: summary,
+  });
+  if (error) throw new Error(error.message);
+}
+
+/** Quitação antecipada: recebe `amount` (com desconto, se menor que o saldo). */
+export async function payoffLoan(loanId: string, amount: number, paidAt: string, summary: string) {
+  const { error } = await supabase.rpc('payoff_loan', {
+    p_loan_id: loanId,
+    p_amount: Math.round(amount * 100) / 100,
+    p_paid_at: paidAt,
+    p_summary: summary,
+  });
+  if (error) throw new Error(error.message);
+}
+
+export async function fetchLoanEvents(loanId: string): Promise<LoanEvent[]> {
+  const res = await supabase
+    .from('loan_events')
+    .select('id, loan_id, kind, summary, created_at')
+    .eq('loan_id', loanId)
+    .order('created_at', { ascending: false })
+    .limit(100);
+  // Banco ainda sem a atualização: sem histórico, sem erro.
+  if (res.error) return [];
+  return (res.data ?? []) as LoanEvent[];
 }
 
 /** Exclui o empréstimo e os arquivos de garantia dele. */
