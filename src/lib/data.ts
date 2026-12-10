@@ -5,7 +5,8 @@ import { todayISO } from './format';
 import { DEFAULT_RULES, monthRange, type ChargeRules, type InstallmentLite } from './loans';
 import { installmentRowsForDb, loanFieldsFromSimulation, type Simulation } from './loanMath';
 import { supabase, translateError } from './supabase';
-import type { ChargeKind, Installment, InstallmentWithLoan, Loan, MessageLog } from './types';
+import type { ExportData } from './report';
+import type { ChargeKind, Installment, InstallmentWithLoan, Loan, LoanEvent, MessageLog, Payment, Person } from './types';
 import { DEFAULT_OVERDUE_TEMPLATE, DEFAULT_REMINDER_TEMPLATE, normalizeBRPhone } from './whatsapp';
 
 /** Carrega dados ao abrir a tela (e ao voltar para ela). */
@@ -105,11 +106,12 @@ export async function fetchLoansWithInstallments(): Promise<LoanWithInstallments
 }
 
 export async function fetchLoanDetail(id: string) {
-  const [l, i] = await Promise.all([
+  const [l, i, events] = await Promise.all([
     supabase.from('loans').select('*, people(id, name, phone)').eq('id', id).single(),
     supabase.from('installments').select('*').eq('loan_id', id).order('number'),
+    fetchLoanEvents(id),
   ]);
-  return { loan: check(l) as Loan, installments: (check(i) ?? []) as Installment[] };
+  return { loan: check(l) as Loan, installments: (check(i) ?? []) as Installment[], events };
 }
 
 /** Cria (ou reaproveita, pelo nome) o cliente e grava o empréstimo com as parcelas. */
@@ -147,6 +149,56 @@ export async function receiveInstallment(installmentId: string, amount: number, 
 export async function undoInstallment(installmentId: string) {
   const { error } = await supabase.rpc('undo_installment', { p_installment_id: installmentId });
   if (error) throw new Error(error.message);
+}
+
+/** Corrige nome/WhatsApp do cliente, observações e data do empréstimo. */
+export async function updateLoanInfo(
+  loanId: string,
+  info: { name: string; phone: string; notes: string; startDate: string },
+) {
+  const { error } = await supabase.rpc('update_loan_info', {
+    p_loan_id: loanId,
+    p_name: info.name,
+    p_phone: info.phone,
+    p_notes: info.notes,
+    p_start_date: info.startDate,
+  });
+  if (error) throw new Error(error.message);
+}
+
+/** Troca as parcelas em aberto pelas da nova simulação (extra = dinheiro novo emprestado). */
+export async function renegotiateLoan(loanId: string, sim: Simulation, extra: number, summary: string) {
+  const { error } = await supabase.rpc('renegotiate_loan', {
+    p_loan_id: loanId,
+    p_loan: loanFieldsFromSimulation(sim),
+    p_installments: installmentRowsForDb(sim),
+    p_extra: Math.round(extra * 100) / 100,
+    p_summary: summary,
+  });
+  if (error) throw new Error(error.message);
+}
+
+/** Quitação antecipada: recebe `amount` (com desconto, se menor que o saldo). */
+export async function payoffLoan(loanId: string, amount: number, paidAt: string, summary: string) {
+  const { error } = await supabase.rpc('payoff_loan', {
+    p_loan_id: loanId,
+    p_amount: Math.round(amount * 100) / 100,
+    p_paid_at: paidAt,
+    p_summary: summary,
+  });
+  if (error) throw new Error(error.message);
+}
+
+export async function fetchLoanEvents(loanId: string): Promise<LoanEvent[]> {
+  const res = await supabase
+    .from('loan_events')
+    .select('id, loan_id, kind, summary, created_at')
+    .eq('loan_id', loanId)
+    .order('created_at', { ascending: false })
+    .limit(100);
+  // Banco ainda sem a atualização: sem histórico, sem erro.
+  if (res.error) return [];
+  return (res.data ?? []) as LoanEvent[];
 }
 
 /** Exclui o empréstimo e os arquivos de garantia dele. */
@@ -228,4 +280,38 @@ export async function logWhatsappMessage(entry: {
 }) {
   const { error } = await supabase.from('message_log').insert({ ...entry, channel: 'whatsapp_link', status: 'opened' });
   if (error) throw new Error(error.message);
+}
+
+// ---------------------------------------------------------------------------
+// Exportação (planilha / PDF)
+// ---------------------------------------------------------------------------
+
+/** Lê uma tabela inteira em páginas (o Supabase devolve no máximo 1.000 linhas por consulta). */
+async function fetchAllRows<T>(table: string, select: string, orderBy: string): Promise<T[]> {
+  const PAGE = 1000;
+  const out: T[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const res = await supabase
+      .from(table)
+      .select(select)
+      .order(orderBy, { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, from + PAGE - 1);
+    const rows = (check(res) ?? []) as unknown as T[];
+    out.push(...rows);
+    if (rows.length < PAGE) break;
+  }
+  return out;
+}
+
+/** Todos os dados da empresa para exportar. */
+export async function fetchExportData(orgName: string): Promise<ExportData> {
+  const [people, loans, installments, payments, guarantees] = await Promise.all([
+    fetchAllRows<Person>('people', 'id, name, document, phone, email, address, notes, created_at', 'created_at'),
+    fetchAllRows<Loan>('loans', '*', 'created_at'),
+    fetchAllRows<Installment>('installments', '*', 'due_date'),
+    fetchAllRows<Payment>('payments', '*', 'paid_at'),
+    fetchAllRows<ExportData['guarantees'][number]>('guarantees', 'id, loan_id, name, description, mime, size, created_at', 'created_at'),
+  ]);
+  return { orgName, people, loans, installments, payments, guarantees };
 }

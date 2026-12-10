@@ -98,6 +98,17 @@ export interface Payment {
   created_at: string;
 }
 
+export type LoanEventKind = 'edit' | 'renegotiate' | 'topup' | 'payoff';
+
+/** Histórico de alterações do empréstimo. */
+export interface LoanEvent {
+  id: string;
+  loan_id: string;
+  kind: LoanEventKind;
+  summary: string;
+  created_at: string;
+}
+
 /** Tipo de cobrança: lembrete antes, no dia do vencimento, atraso ou envio avulso. */
 export type ChargeKind = 'lembrete' | 'vencimento' | 'atraso' | 'manual';
 

@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
+import { ExportCard } from '@/components/ExportCard';
 import { PhoneField } from '@/components/fields';
 import { TempPasswordCard, type TempPasswordInfo } from '@/components/TempPasswordCard';
 import {
@@ -43,6 +44,7 @@ export default function Configuracoes() {
 
       <ProfileCard profile={profile} onSaved={refresh} />
       {isOwner ? <MembersCard /> : null}
+      {isOwner && organization ? <ExportCard orgName={organization.name} /> : null}
 
       <Card>
         <SectionTitle>Mais</SectionTitle>
