@@ -377,6 +377,8 @@ O sistema guarda **dados pessoais** (nomes, telefones, CPF, valores devidos). Pe
 
 ---
 
+> **Migrar para as contas do cliente** (Supabase e Cloudflare dele): veja [docs/migrar-para-conta-do-cliente.md](docs/migrar-para-conta-do-cliente.md). O workflow **"Publicar site (Cloudflare do cliente)"** publica o site em outra conta Cloudflare usando os segredos `CLOUDFLARE_API_TOKEN` e `CLOUDFLARE_ACCOUNT_ID`.
+
 ## 15. Para desenvolvedores
 
 Stack: Expo SDK 58 + TypeScript + expo-router (Android, iOS e web), Supabase (Postgres, Auth, RLS, Storage, Edge Functions), Cloudflare Pages (web estático, `output: single`; Worker com assets em modo SPA via `wrangler.jsonc`), PWA (manifest + service worker), Expo EAS (APK via perfil `preview`), GitHub Actions (CI, keepalive, backup). Fontes: Sora (títulos), Inter (texto), JetBrains Mono (números) via `@expo-google-fonts`.

@@ -2,9 +2,9 @@
 # O Supabase pausa projetos gratuitos depois de 7 dias sem uso; este workflow
 # faz uma leitura minúscula (tabela "health", sem dados de clientes) a cada 3 dias.
 #
-# Segredos necessários (GitHub > Settings > Secrets and variables > Actions):
-#   SUPABASE_URL       Project URL do Supabase (ex.: https://abcdxyz.supabase.co)
-#   SUPABASE_ANON_KEY  chave anon / publishable (a mesma usada no site)
+# Usa o endereço e a chave PÚBLICA do .env.production. Os segredos SUPABASE_URL e
+# SUPABASE_ANON_KEY (GitHub > Settings > Secrets and variables > Actions) são
+# opcionais e, se existirem, têm prioridade.
 #
 # Rodar na hora: GitHub > Actions > "Manter Supabase ativo" > Run workflow.
 name: Manter Supabase ativo
@@ -22,13 +22,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .env.production
+          sparse-checkout-cone-mode: false
+
       - name: Ler a tabela health
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
+          # Sem segredos: usa o endereço e a chave PÚBLICA do .env.production.
+          if [ -z "$SUPABASE_URL" ]; then SUPABASE_URL=$(grep -E '^EXPO_PUBLIC_SUPABASE_URL=' .env.production | cut -d= -f2- | tr -d '[:space:]'); fi
+          if [ -z "$SUPABASE_ANON_KEY" ]; then SUPABASE_ANON_KEY=$(grep -E '^EXPO_PUBLIC_SUPABASE_ANON_KEY=' .env.production | cut -d= -f2- | tr -d '[:space:]'); fi
           if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
-            echo "::error::Cadastre os segredos SUPABASE_URL e SUPABASE_ANON_KEY no GitHub (veja o README)."
+            echo "::error::Endereço/chave do Supabase não encontrados (.env.production ou segredos SUPABASE_URL / SUPABASE_ANON_KEY)."
             exit 1
           fi
           URL="${SUPABASE_URL%/}/rest/v1/health?select=status&id=eq.1"

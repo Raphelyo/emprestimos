@@ -100,7 +100,8 @@ jobs:
         if: steps.files.outputs.copy == 'true'
         run: |
           set -euo pipefail
-          SUPABASE_URL=$(grep -E '^EXPO_PUBLIC_SUPABASE_URL=' .env.production | cut -d= -f2- | tr -d '[:space:]')
+          SUPABASE_URL="${{ vars.EXPO_PUBLIC_SUPABASE_URL }}"
+          [ -n "$SUPABASE_URL" ] || SUPABASE_URL=$(grep -E '^EXPO_PUBLIC_SUPABASE_URL=' .env.production | cut -d= -f2- | tr -d '[:space:]')
           export SUPABASE_URL
           mkdir -p backup-arquivos
           OUT_DIR=backup-arquivos/garantias node scripts/backup-storage.mjs

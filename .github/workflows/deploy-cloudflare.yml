@@ -1,0 +1,82 @@
+# Publica o site no Cloudflare de OUTRA conta (por exemplo, a conta do cliente),
+# sem precisar ligar o GitHub ao Cloudflare dele.
+#
+# Roda sozinho a cada atualização da versão principal (main) e também pelo
+# botão "Run workflow". Enquanto os segredos abaixo não existirem, não faz nada.
+#
+# Segredos (GitHub > Settings > Secrets and variables > Actions > Secrets):
+#   CLOUDFLARE_API_TOKEN   token criado na conta Cloudflare do cliente com o modelo
+#                          "Edit Cloudflare Workers".
+#   CLOUDFLARE_ACCOUNT_ID  "Account ID" da conta Cloudflare do cliente.
+#
+# Variáveis opcionais (mesma tela, aba "Variables"); sem elas vale o .env.production:
+#   EXPO_PUBLIC_SUPABASE_URL, EXPO_PUBLIC_SUPABASE_ANON_KEY (chave PÚBLICA),
+#   EXPO_PUBLIC_SITE_URL, EXPO_PUBLIC_SUPPORT_WHATSAPP
+name: Publicar site (Cloudflare do cliente)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-cloudflare
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Conferir configuração
+        id: cfg
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::notice::Segredos CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID não cadastrados: nada a publicar."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.cfg.outputs.run == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.cfg.outputs.run == 'true'
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependências
+        if: steps.cfg.outputs.run == 'true'
+        run: npm ci
+
+      - name: Gerar site (web)
+        if: steps.cfg.outputs.run == 'true'
+        env:
+          V_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
+          V_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+          V_SITE: ${{ vars.EXPO_PUBLIC_SITE_URL }}
+          V_WHATS: ${{ vars.EXPO_PUBLIC_SUPPORT_WHATSAPP }}
+        run: |
+          set -euo pipefail
+          # Só sobrescreve o .env.production quando a variável existir.
+          [ -n "$V_URL" ] && export EXPO_PUBLIC_SUPABASE_URL="$V_URL"
+          [ -n "$V_KEY" ] && export EXPO_PUBLIC_SUPABASE_ANON_KEY="$V_KEY"
+          [ -n "$V_SITE" ] && export EXPO_PUBLIC_SITE_URL="$V_SITE"
+          [ -n "$V_WHATS" ] && export EXPO_PUBLIC_SUPPORT_WHATSAPP="$V_WHATS"
+          case "${EXPO_PUBLIC_SUPABASE_ANON_KEY:-}" in
+            sb_secret_*) echo "::error::EXPO_PUBLIC_SUPABASE_ANON_KEY é a chave SECRETA. Use a publishable."; exit 1 ;;
+          esac
+          npx expo export --platform web
+          echo "Supabase usado: $(grep -o 'https://[a-z0-9]*\.supabase\.co' -r dist/_expo | head -1 | cut -d: -f2-)"
+
+      - name: Publicar no Cloudflare
+        if: steps.cfg.outputs.run == 'true'
+        run: npx --yes wrangler@4 deploy
