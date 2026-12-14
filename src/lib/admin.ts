@@ -27,6 +27,7 @@ export const PLAN_OPTIONS = [
   { value: 'mensal', label: 'Mensal' },
   { value: 'trimestral', label: 'Trimestral' },
   { value: 'anual', label: 'Anual' },
+  { value: 'vitalicio', label: 'Vitalício' },
 ];
 
 export function clientState(c: AdminClient): { label: string; tone: 'success' | 'danger' | 'warning' } {
